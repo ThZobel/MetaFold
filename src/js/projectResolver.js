@@ -313,6 +313,9 @@
             if (window.projectManager?.clearExtendContext) {
                 window.projectManager.clearExtendContext(false);
             }
+            if (window.projectManager?.clearDerivedSourceContext) {
+                window.projectManager.clearDerivedSourceContext(true);
+            }
 
             if (window.metadataLoader) {
                 window.metadataLoader.loadedMetadata = metadata;

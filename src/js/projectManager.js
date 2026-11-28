@@ -125,6 +125,9 @@ const projectManager = {
      * Allows picking any template in the sidebar afterwards to merge fields non-destructively.
      */
     setExtendContext({ filePath, fileName, projectDir, projectName, existingMetadata }) {
+        if (this.derivedSourceContext && this.derivedSourceContext.active) {
+            this.clearDerivedSourceContext(true);
+        }
         this.extendContext = {
             active: true,
             filePath,
@@ -220,6 +223,9 @@ const projectManager = {
         if (this.extendContext && this.extendContext.active) {
             this.clearExtendContext(false);
         }
+        if (this.derivedSourceContext && this.derivedSourceContext.active) {
+            this.clearDerivedSourceContext(true);
+        }
         this.clearFolderContext(false);
         this.folderContext = { active: true, dir, name: name || '', appliedSkipFolder: false };
         this.applyFolderContextToForm();
@@ -280,6 +286,79 @@ const projectManager = {
         if (notify) {
             window.dispatchEvent(new CustomEvent('folderContextChanged', { detail: { folder: null } }));
         }
+    },
+
+    // "New derived / reuse project" source context (set when the user chooses to derive/reuse a scanned or dropped project).
+    // Stays active on the start screen until the user picks any template on the left (or clicks "Use same template").
+    derivedSourceContext: null,
+
+    setDerivedSourceContext(resolved, tplRef = null, templateName = null) {
+        if (!resolved || !resolved.found) return;
+        if (this.extendContext && this.extendContext.active) {
+            this.clearExtendContext(false);
+        }
+        if (this.folderContext && this.folderContext.active) {
+            this.clearFolderContext(true);
+        }
+        this.derivedSourceContext = {
+            active: true,
+            resolved,
+            tplRef: tplRef || null,
+            templateName: templateName || tplRef?.name || null
+        };
+        // Deselect any currently open template without clearing our new derivedSourceContext
+        if (window.templateManager?.currentTemplate && typeof window.templateManager.deselectTemplate === 'function') {
+            window.templateManager.deselectTemplate(false);
+        }
+        window.dispatchEvent(new CustomEvent('derivedSourceContextChanged', { detail: { derived: this.derivedSourceContext } }));
+    },
+
+    clearDerivedSourceContext(notify = true) {
+        const had = Boolean(this.derivedSourceContext);
+        this.derivedSourceContext = null;
+        if (had && notify) {
+            window.dispatchEvent(new CustomEvent('derivedSourceContextChanged', { detail: { derived: null } }));
+        }
+    },
+
+    consumeDerivedSourceContextForTemplate() {
+        const ctx = this.derivedSourceContext;
+        if (!ctx || !ctx.active || !ctx.resolved) return false;
+
+        const tpl = window.templateManager?.currentTemplate;
+        if (!tpl || tpl.isLoadedProject) return false;
+
+        const { resolved } = ctx;
+        this.clearDerivedSourceContext(true);
+
+        // Wait briefly for experimentForm.render() to finish mounting DOM inputs
+        setTimeout(() => {
+            const currentTpl = window.templateManager?.currentTemplate;
+            if (!currentTpl || currentTpl.isLoadedProject) return;
+
+            // Ensure the user does not accidentally keep the source project's own name
+            const projectNameEl = document.getElementById('projectName');
+            if (projectNameEl && resolved.projectName && projectNameEl.value.trim() === resolved.projectName.trim()) {
+                projectNameEl.value = '';
+                projectNameEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            if (currentTpl.type !== 'experiment' && !currentTpl.metadata) {
+                window.app?.showInfo?.(`Opened "${currentTpl.name}". Folder-only templates do not contain metadata fields to prefill.`);
+                return;
+            }
+
+            if (window.projectFieldImporter?.openImportModalForProject) {
+                window.projectFieldImporter.openImportModalForProject(resolved, {
+                    preferSourceValues: true,
+                    defaultLinkDerivedFrom: true,
+                    allowAddDerivedFrom: true,
+                    modalTitle: '🔗 New Derived / Reuse Project'
+                });
+            }
+        }, 40);
+
+        return true;
     },
 
     /**

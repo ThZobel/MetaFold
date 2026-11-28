@@ -680,8 +680,9 @@ test('Start screen and project actions modal expose clickable drop zone, icon bu
     const createTabHtml = fs.readFileSync(path.join(ROOT_DIR, 'src', 'components', 'tabs', 'create-project-tab.html'), 'utf8');
     const scanRouterSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'js', 'scanRouter.js'), 'utf8');
 
-    // Clickable drop zone with prominent folder badge
+    // Clickable drop zone with prominent folder badge & derived chip container
     assert.ok(createTabHtml.includes('id="mfStartDropZone"'));
+    assert.ok(createTabHtml.includes('id="mfStartDerivedChip"'));
     assert.ok(createTabHtml.includes('role="button"'));
     assert.ok(createTabHtml.includes('window.startScreen.chooseFolder()'));
     assert.ok(createTabHtml.includes('class="mf-dropzone-icon-wrap"'));
@@ -692,7 +693,61 @@ test('Start screen and project actions modal expose clickable drop zone, icon bu
     assert.ok(createTabHtml.includes('<span>Scan code</span>'));
     assert.ok(createTabHtml.includes('<span>Browse projects</span>'));
 
-    // Project actions modal includes matching template-style SVG icons
-    const iconMatches = scanRouterSrc.match(/class="mf-quick-action-icon"/g) || [];
-    assert.equal(iconMatches.length, 4, 'All 4 project actions should render matching SVG icons');
+    // Project actions modal: 2 primary tiles (Load & edit, New derived / reuse) + 2 secondary actions (Show in Discover, Extend project)
+    const primaryIconMatches = scanRouterSrc.match(/class="mf-quick-action-icon"/g) || [];
+    assert.equal(primaryIconMatches.length, 2, 'Primary project actions (Load & edit, New derived / reuse) should render 2 prominent icon tiles');
+    const secondaryBtnMatches = scanRouterSrc.match(/class="mf-quick-secondary-btn"/g) || [];
+    assert.equal(secondaryBtnMatches.length, 2, 'Secondary project actions (Show in Discover, Extend project) should render 2 compact buttons');
+    assert.ok(scanRouterSrc.includes('id="mfProjActLoadBtn"'));
+    assert.ok(scanRouterSrc.includes('id="mfProjActDeriveBtn"'));
+    assert.ok(scanRouterSrc.includes('id="mfProjActDiscoverBtn"'));
+    assert.ok(scanRouterSrc.includes('id="mfProjActExtendBtn"'));
+});
+
+test('projectFieldImporter.addDerivedFromFieldToOpenTemplate adds canonical derived_from field cleanly and preserves values', () => {
+    const template = {
+        id: 'tpl_gel',
+        name: 'Gel Electrophoresis',
+        type: 'experiment',
+        metadata: {
+            fields: {
+                gel_percent: { type: 'number', label: 'Gel %', value: 1.5 }
+            },
+            fieldOrder: ['gel_percent']
+        }
+    };
+
+    let renderCalls = 0;
+    const prevWindow = global.window;
+    global.window = {
+        templateManager: { currentTemplate: template },
+        experimentForm: {
+            render: () => { renderCalls++; }
+        }
+    };
+
+    try {
+        const key1 = projectFieldImporter.addDerivedFromFieldToOpenTemplate();
+        assert.equal(key1, 'derived_from');
+        assert.equal(renderCalls, 1);
+        assert.equal(template.metadata.fields.derived_from.type, 'derived_from');
+        assert.ok(template.metadata.fieldOrder.includes('derived_from'));
+
+        // Idempotent: calling again does not re-render or duplicate
+        const key2 = projectFieldImporter.addDerivedFromFieldToOpenTemplate();
+        assert.equal(key2, 'derived_from');
+        assert.equal(renderCalls, 1);
+        assert.equal(template.metadata.fieldOrder.filter(k => k === 'derived_from').length, 1);
+
+        // Now computeFieldMatches detects the newly added derived_from field
+        const matchRes = projectFieldImporter.computeFieldMatches(
+            { metadata: { gel_percent: { value: 2.0, type: 'number' } } },
+            template,
+            {},
+            { preferSourceValues: true }
+        );
+        assert.equal(matchRes.derivedFromFieldKey, 'derived_from');
+    } finally {
+        global.window = prevWindow;
+    }
 });

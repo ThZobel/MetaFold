@@ -1383,6 +1383,9 @@ const templateManager = {
         if (exitExtend && window.projectManager?.folderContext && typeof window.projectManager.clearFolderContext === 'function') {
             window.projectManager.clearFolderContext();
         }
+        if (exitExtend && window.projectManager?.derivedSourceContext && typeof window.projectManager.clearDerivedSourceContext === 'function') {
+            window.projectManager.clearDerivedSourceContext();
+        }
 
         const detailsElement = document.getElementById('templateDetails');
         const placeholderElement = document.getElementById('templatePlaceholder');
@@ -1609,6 +1612,11 @@ const templateManager = {
         // A dropped ordinary folder takes precedence over template path defaults
         if (window.projectManager?.folderContext?.active && typeof window.projectManager.applyFolderContextToForm === 'function') {
             window.projectManager.applyFolderContextToForm();
+        }
+
+        // If user started "New derived / reuse project", open the field & lineage importer for the newly chosen template
+        if (window.projectManager?.derivedSourceContext?.active && typeof window.projectManager.consumeDerivedSourceContextForTemplate === 'function') {
+            window.projectManager.consumeDerivedSourceContextForTemplate();
         }
 
         this.updateActionButtons();

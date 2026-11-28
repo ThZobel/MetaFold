@@ -805,6 +805,42 @@ body.light-mode {
     color: #4b5563 !important;
 }
 
+.light-mode .mf-quick-action-desc code {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-quick-secondary-section {
+    border-top-color: #e5e7eb !important;
+}
+
+.light-mode .mf-quick-secondary-label {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-quick-secondary-btn {
+    background: #f9fafb !important;
+    border-color: #e5e7eb !important;
+    color: #374151 !important;
+}
+
+.light-mode .mf-quick-secondary-btn svg {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-quick-secondary-btn:hover {
+    background: #f5f3ff !important;
+    border-color: #c4b5fd !important;
+    color: #4c1d95 !important;
+}
+
+.light-mode .mf-quick-secondary-btn:hover svg {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-quick-secondary-desc {
+    color: #6b7280 !important;
+}
+
 .light-mode .mf-import-table-wrap {
     border-color: #e5e7eb !important;
 }
@@ -852,6 +888,15 @@ body.light-mode {
 
 .light-mode .mf-import-lineage-hint {
     color: #4b5563 !important;
+}
+
+.light-mode .mf-import-lineage-missing {
+    background: #fffbeb !important;
+    border-color: #fcd34d !important;
+}
+
+.light-mode .mf-start-derived-name {
+    color: #111827 !important;
 }
 
 /* Start screen (Light Mode) */

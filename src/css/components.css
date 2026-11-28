@@ -1350,6 +1350,83 @@ tr.mf-field-imported td {
     color: #9ca3af;
 }
 
+.mf-quick-action-desc code {
+    font-size: 0.74rem;
+    color: #c4b5fd;
+}
+
+.mf-quick-secondary-section {
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.mf-quick-secondary-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #6b7280;
+}
+
+.mf-quick-secondary-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.mf-quick-secondary-btn {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #d1d5db;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.mf-quick-secondary-btn svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #9ca3af;
+}
+
+.mf-quick-secondary-btn:hover {
+    background: rgba(139, 92, 246, 0.1);
+    border-color: rgba(139, 92, 246, 0.35);
+    color: #f3f4f6;
+}
+
+.mf-quick-secondary-btn:hover svg {
+    color: #c4b5fd;
+}
+
+.mf-quick-secondary-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.mf-quick-secondary-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.mf-quick-secondary-desc {
+    font-size: 0.7rem;
+    color: #9ca3af;
+    line-height: 1.25;
+}
+
 /* Project Field Importer Preview Modal */
 .mf-import-modal-card {
     width: 700px;
@@ -1555,6 +1632,26 @@ tr.mf-field-imported td {
     line-height: 1.35;
 }
 
+.mf-import-lineage-missing {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    background: rgba(245, 158, 11, 0.08);
+    border: 1px dashed rgba(245, 158, 11, 0.4);
+    border-radius: 8px;
+}
+
+.mf-import-lineage-missing-text {
+    min-width: 0;
+}
+
+.mf-import-add-derived-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
 /* =================== START SCREEN =================== */
 .mf-start {
     max-width: 640px;
@@ -1755,4 +1852,20 @@ tr.mf-field-imported td {
 .mf-start-folder-chip-hint {
     font-size: 0.8rem;
     color: #9ca3af;
+}
+
+.mf-start-derived-name {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #f3f4f6;
+    word-break: break-word;
+}
+
+.mf-start-derived-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 6px;
 }

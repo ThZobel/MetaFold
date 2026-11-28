@@ -566,47 +566,49 @@
                             </span>
                             <span class="mf-quick-action-body">
                                 <span class="mf-quick-action-title">Load &amp; edit</span>
-                                <span class="mf-quick-action-desc">Open the existing metadata to edit it or send it to integrations</span>
+                                <span class="mf-quick-action-desc">Open existing metadata to edit or send to integrations</span>
                             </span>
                         </button>
-                        <button type="button" id="mfProjActExtendBtn" class="create-action-tile mf-quick-action-btn">
+                        <button type="button" id="mfProjActDeriveBtn" class="create-action-tile mf-quick-action-btn">
                             <span class="mf-quick-action-icon" aria-hidden="true">
                                 <svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M1.5 4.2A1.2 1.2 0 0 1 2.7 3h3.2l1.4 1.6h6a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H2.7a1.2 1.2 0 0 1-1.2-1.2V4.2z"/>
-                                    <path d="M8 7.2v3.6M6.2 9h3.6"/>
+                                    <circle cx="4" cy="4" r="1.8"/>
+                                    <circle cx="12" cy="12" r="1.8"/>
+                                    <path d="M5.8 4H9a3 3 0 0 1 3 3v3.2"/>
+                                    <path d="M10.2 8.4L12 10.2l1.8-1.8"/>
                                 </svg>
                             </span>
                             <span class="mf-quick-action-body">
-                                <span class="mf-quick-action-title">Extend with another template</span>
-                                <span class="mf-quick-action-desc">Pick a template to add its fields to this project</span>
+                                <span class="mf-quick-action-title">New derived / reuse project</span>
+                                <span class="mf-quick-action-desc">Start a new project from this source (<code>derived_from</code> &amp; matching fields)</span>
                             </span>
                         </button>
-                        <button type="button" id="mfProjActDiscoverBtn" class="create-action-tile mf-quick-action-btn">
-                            <span class="mf-quick-action-icon" aria-hidden="true">
-                                <svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                    </div>
+
+                    <div class="mf-quick-secondary-section">
+                        <div class="mf-quick-secondary-label">More actions</div>
+                        <div class="mf-quick-secondary-actions">
+                            <button type="button" id="mfProjActDiscoverBtn" class="mf-quick-secondary-btn">
+                                <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <circle cx="7" cy="7" r="4.5"/>
                                     <path d="M10.5 10.5L14 14"/>
                                 </svg>
-                            </span>
-                            <span class="mf-quick-action-body">
-                                <span class="mf-quick-action-title">Show in Discover</span>
-                                <span class="mf-quick-action-desc">Select this project in the project table</span>
-                            </span>
-                        </button>
-                        ${tplRef ? `
-                            <button type="button" id="mfProjActReuseBtn" class="create-action-tile mf-quick-action-btn">
-                                <span class="mf-quick-action-icon" aria-hidden="true">
-                                    <svg viewBox="0 0 16 16" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect x="5.2" y="5.2" width="8.3" height="8.3" rx="1.4"/>
-                                        <path d="M10.8 5.2V3.7A1.2 1.2 0 0 0 9.6 2.5H3.7A1.2 1.2 0 0 0 2.5 3.7v5.9a1.2 1.2 0 0 0 1.2 1.2h1.5"/>
-                                    </svg>
-                                </span>
-                                <span class="mf-quick-action-body">
-                                    <span class="mf-quick-action-title">Reuse as new project</span>
-                                    <span class="mf-quick-action-desc">Start a new project from "${escHtml(tplName || 'the original template')}" with this project's values</span>
+                                <span class="mf-quick-secondary-text">
+                                    <span class="mf-quick-secondary-title">Show in Discover</span>
+                                    <span class="mf-quick-secondary-desc">Open in project table</span>
                                 </span>
                             </button>
-                        ` : ''}
+                            <button type="button" id="mfProjActExtendBtn" class="mf-quick-secondary-btn" title="Merge fields from another template into this same folder">
+                                <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M1.5 4.2A1.2 1.2 0 0 1 2.7 3h3.2l1.4 1.6h6a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H2.7a1.2 1.2 0 0 1-1.2-1.2V4.2z"/>
+                                    <path d="M8 7.2v3.6M6.2 9h3.6"/>
+                                </svg>
+                                <span class="mf-quick-secondary-text">
+                                    <span class="mf-quick-secondary-title">Extend project</span>
+                                    <span class="mf-quick-secondary-desc">Add template fields to this folder</span>
+                                </span>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="mf-qr-modal-footer">
@@ -639,43 +641,18 @@
                 close();
                 await window.projectResolver.loadProjectForEditing(resolved);
             });
-            document.getElementById('mfProjActExtendBtn')?.addEventListener('click', async () => {
+            document.getElementById('mfProjActDeriveBtn')?.addEventListener('click', () => {
                 close();
-                await window.projectResolver.startExtendForResolvedProject(resolved);
+                if (typeof window.switchMainTab === 'function') window.switchMainTab('create');
+                window.projectManager?.setDerivedSourceContext?.(resolved, tplRef, tplName);
             });
             document.getElementById('mfProjActDiscoverBtn')?.addEventListener('click', async () => {
                 close();
                 await window.projectResolver.revealInDiscover(resolved);
             });
-            document.getElementById('mfProjActReuseBtn')?.addEventListener('click', async () => {
+            document.getElementById('mfProjActExtendBtn')?.addEventListener('click', async () => {
                 close();
-                if (typeof window.switchMainTab === 'function') window.switchMainTab('create');
-                if (window.projectManager?.clearExtendContext && window.projectManager?.extendContext?.active) {
-                    window.projectManager.clearExtendContext(false);
-                }
-
-                const tplRes = await window.projectResolver?.resolveAndOpenTemplateForProject?.(resolved);
-                if (!tplRes || !tplRes.success) {
-                    this._notify(tplRes?.message || 'Original template could not be found.', 'error');
-                    return;
-                }
-
-                // Wait briefly for experimentForm.render() to finish mounting DOM inputs
-                await new Promise(resolve => setTimeout(resolve, 40));
-
-                // Ensure the user does not accidentally keep the scanned project's own name
-                const projectNameEl = document.getElementById('projectName');
-                if (projectNameEl && resolved.projectName && projectNameEl.value.trim() === resolved.projectName.trim()) {
-                    projectNameEl.value = '';
-                    projectNameEl.dispatchEvent(new Event('input', { bubbles: true }));
-                }
-
-                if (window.projectFieldImporter) {
-                    window.projectFieldImporter.openImportModalForProject(resolved, {
-                        preferSourceValues: true,
-                        modalTitle: '🔄 Reuse Project Values in New Project'
-                    });
-                }
+                await window.projectResolver.startExtendForResolvedProject(resolved);
             });
         },
 

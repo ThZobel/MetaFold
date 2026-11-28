@@ -693,10 +693,72 @@
         },
 
         /**
+         * Add a canonical `derived_from` field to the currently open template & re-render the form
+         * while preserving any values already entered. The user can later persist it via the normal
+         * Save Template action in the bottom bar.
+         * @returns {string|null} The field key (`derived_from`) if available/added, otherwise null
+         */
+        addDerivedFromFieldToOpenTemplate() {
+            if (typeof window === 'undefined') return null;
+            const template = window.templateManager?.currentTemplate;
+            if (!template || template.isLoadedProject) return null;
+
+            const existingField = extractTemplateFields(template).find(
+                tf => tf.type === 'derived_from' || tf.fieldKey === 'derived_from'
+            );
+            if (existingField) {
+                return existingField.fieldKey;
+            }
+
+            const preservedValues = this.readCurrentFormValues(template);
+            const preservedFieldMeta = extractTemplateFields(template);
+
+            if (!template.metadata || typeof template.metadata !== 'object') {
+                template.metadata = { fields: {}, fieldOrder: [] };
+            }
+
+            const fieldDef = {
+                type: 'derived_from',
+                label: 'Derived From (IDs)',
+                description: 'Link this experiment to previous IDs (e.g. Parent Sample, Protocol).',
+                value: '',
+                defaultValue: ''
+            };
+
+            if (template.metadata.fields && typeof template.metadata.fields === 'object') {
+                template.metadata.fields.derived_from = fieldDef;
+                if (Array.isArray(template.metadata.fieldOrder) && !template.metadata.fieldOrder.includes('derived_from')) {
+                    template.metadata.fieldOrder.push('derived_from');
+                }
+            } else {
+                template.metadata.derived_from = fieldDef;
+                if (Array.isArray(template.metadata.fieldOrder) && !template.metadata.fieldOrder.includes('derived_from')) {
+                    template.metadata.fieldOrder.push('derived_from');
+                }
+            }
+
+            if (window.experimentForm?.render) {
+                window.experimentForm.render(template.metadata);
+                for (const tf of preservedFieldMeta) {
+                    if (Object.prototype.hasOwnProperty.call(preservedValues, tf.fieldKey)) {
+                        const val = preservedValues[tf.fieldKey];
+                        if (!isEmptyValue(val)) {
+                            this._writeFieldValueToDom(tf.fieldKey, tf.type, val);
+                        }
+                    }
+                }
+            }
+
+            return 'derived_from';
+        },
+
+        /**
          * Open the confirmation/preview modal for transferring matching fields from a scanned project.
          * @param {Object} resolvedProject - Result from projectResolver.findProjectByUuid()
          * @param {Object} [options={}]
          * @param {boolean} [options.preferSourceValues=false]
+         * @param {boolean} [options.defaultLinkDerivedFrom=false]
+         * @param {boolean} [options.allowAddDerivedFrom=true]
          * @param {string} [options.modalTitle]
          */
         openImportModalForProject(resolvedProject, options = {}) {
@@ -808,22 +870,43 @@
                     </div>
                 `;
 
-            // IMPORTANT: derived_from linkage checkbox is explicitly UNCHECKED by default
+            const defaultLinkDerivedFrom = Boolean(options.defaultLinkDerivedFrom);
+            const allowAddDerivedFrom = options.allowAddDerivedFrom !== false;
+            const lineageHintText = defaultLinkDerivedFrom
+                ? 'Checked by default for derived projects. Uncheck if you only want to copy values without linking lineage.'
+                : 'Leave unchecked if you are only copying recurring standard parameters. Check this if the new project derives causally from the scanned project.';
+
             const lineageBox = derivedFromFieldKey
                 ? `
                     <label class="mf-import-lineage-box">
-                        <input type="checkbox" id="mfImportLinkDerivedFrom">
+                        <input type="checkbox" id="mfImportLinkDerivedFrom" ${defaultLinkDerivedFrom ? 'checked' : ''}>
                         <div>
                             <div class="mf-import-lineage-title">
                                 🔗 Also link <strong>${escHtml(resolvedProject.projectName)}</strong> in <code>${escHtml(derivedFromFieldKey)}</code>
                             </div>
                             <div class="mf-import-lineage-hint">
-                                Leave unchecked if you are only copying recurring standard parameters. Check this if the new project derives causally from the scanned project.
+                                ${lineageHintText}
                             </div>
                         </div>
                     </label>
                 `
-                : '';
+                : (allowAddDerivedFrom && resolvedProject?.uuid
+                    ? `
+                        <div class="mf-import-lineage-missing">
+                            <div class="mf-import-lineage-missing-text">
+                                <div class="mf-import-lineage-title">
+                                    This template has no <code>derived_from</code> field yet
+                                </div>
+                                <div class="mf-import-lineage-hint">
+                                    Add it to link <strong>${escHtml(resolvedProject.projectName)}</strong>. You can update the template afterwards using Save Template in the bottom bar.
+                                </div>
+                            </div>
+                            <button type="button" id="mfImportAddDerivedFieldBtn" class="btn btn-secondary btn-small mf-import-add-derived-btn">
+                                + Add derived_from
+                            </button>
+                        </div>
+                    `
+                    : '');
 
             overlay.innerHTML = `
                 <div class="mf-qr-modal-card mf-import-modal-card" role="dialog" aria-modal="true" aria-label="Import Matching Project Fields">
@@ -891,6 +974,19 @@
 
             checkboxes.forEach(cb => cb.addEventListener('change', updateApplyButton));
             derivedCb?.addEventListener('change', updateApplyButton);
+
+            document.getElementById('mfImportAddDerivedFieldBtn')?.addEventListener('click', () => {
+                const addedKey = this.addDerivedFromFieldToOpenTemplate();
+                if (!addedKey) {
+                    window.app?.showError?.('Could not add derived_from field to the current template.');
+                    return;
+                }
+                window.app?.showSuccess?.('Added "derived_from" field to the form.');
+                this.openImportModalForProject(resolvedProject, {
+                    ...options,
+                    defaultLinkDerivedFrom: true
+                });
+            });
 
             document.getElementById('mfImportSelectEmptyBtn')?.addEventListener('click', () => {
                 checkboxes.forEach(cb => {

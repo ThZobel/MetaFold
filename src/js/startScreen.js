@@ -84,7 +84,9 @@
             }
 
             window.addEventListener('folderContextChanged', () => this.renderFolderChip());
+            window.addEventListener('derivedSourceContextChanged', () => this.renderDerivedChip());
             this.renderFolderChip();
+            this.renderDerivedChip();
         },
 
         /** "Choose folder..." fallback when drag & drop is not available. */
@@ -176,6 +178,48 @@
             chip.style.display = 'flex';
             document.getElementById('mfStartFolderClearBtn')?.addEventListener('click', () => {
                 window.projectManager?.clearFolderContext?.();
+            });
+        },
+
+        /** Shows the selected source project on the start screen for "New derived / reuse project". */
+        renderDerivedChip() {
+            if (typeof document === 'undefined') return;
+            const chip = document.getElementById('mfStartDerivedChip');
+            if (!chip) return;
+
+            const ctx = window.projectManager?.derivedSourceContext;
+            if (!ctx || !ctx.active || !ctx.resolved) {
+                chip.style.display = 'none';
+                chip.innerHTML = '';
+                return;
+            }
+
+            const projName = ctx.resolved.projectName || ctx.resolved.uuid || 'Project';
+            const sameTplBtnLabel = ctx.templateName
+                ? `Use same template ("${ctx.templateName}")`
+                : 'Use same template as source project';
+
+            chip.innerHTML = `
+                <div class="mf-start-folder-chip-main">
+                    <span class="mf-start-folder-chip-label">Source project · New derived / reuse</span>
+                    <strong class="mf-start-derived-name" title="${escHtml(ctx.resolved.projectDir || projName)}">${escHtml(projName)}</strong>
+                </div>
+                <div class="mf-start-folder-chip-hint">Select any template on the left to start the new project.</div>
+                <div class="mf-start-derived-actions">
+                    ${ctx.tplRef ? `<button type="button" class="btn btn-secondary btn-small" id="mfStartUseSameTplBtn">${escHtml(sameTplBtnLabel)}</button>` : ''}
+                    <button type="button" class="mf-text-link mf-text-link-quiet" id="mfStartDerivedClearBtn">Cancel</button>
+                </div>
+            `;
+            chip.style.display = 'flex';
+
+            document.getElementById('mfStartUseSameTplBtn')?.addEventListener('click', async () => {
+                const tplRes = await window.projectResolver?.resolveAndOpenTemplateForProject?.(ctx.resolved);
+                if (!tplRes || !tplRes.success) {
+                    this._notify(tplRes?.message || 'Original template could not be found. Pick any template on the left instead.', 'error');
+                }
+            });
+            document.getElementById('mfStartDerivedClearBtn')?.addEventListener('click', () => {
+                window.projectManager?.clearDerivedSourceContext?.();
             });
         }
     };
