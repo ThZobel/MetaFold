@@ -764,3 +764,249 @@ body.light-mode {
 .light-mode .mf-repo-test-status.err {
     color: #dc2626 !important;
 }
+
+/* Unified Scanner & Project Field Importer (Light Mode) */
+.light-mode .mf-import-project-btn {
+    background: #f5f3ff !important;
+    border-color: #c4b5fd !important;
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-import-banner {
+    background: #ecfdf5 !important;
+    border-color: #6ee7b7 !important;
+    color: #065f46 !important;
+}
+
+.light-mode tr.mf-field-imported td {
+    background: #d1fae5 !important;
+}
+
+.light-mode .mf-quick-scan-hid-box {
+    background: #f5f3ff !important;
+    border-color: #ddd6fe !important;
+}
+
+.light-mode .mf-quick-scan-label {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-quick-scan-meta {
+    background: #f9fafb !important;
+    border-color: #e5e7eb !important;
+    color: #1f2937 !important;
+}
+
+.light-mode .mf-quick-action-title {
+    color: #111827 !important;
+}
+
+.light-mode .mf-quick-action-desc {
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-import-table-wrap {
+    border-color: #e5e7eb !important;
+}
+
+.light-mode .mf-import-table th {
+    background: #f3f4f6 !important;
+    border-bottom-color: #e5e7eb !important;
+    color: #374151 !important;
+}
+
+.light-mode .mf-import-table td {
+    border-bottom-color: #f3f4f6 !important;
+}
+
+.light-mode .mf-import-field-name {
+    color: #111827 !important;
+}
+
+.light-mode .mf-import-curr {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-import-empty-val {
+    color: #9ca3af !important;
+}
+
+.light-mode .mf-import-new {
+    color: #047857 !important;
+}
+
+.light-mode .mf-import-empty-msg {
+    background: #f9fafb !important;
+    border-color: #d1d5db !important;
+    color: #374151 !important;
+}
+
+.light-mode .mf-import-lineage-box {
+    background: #f5f3ff !important;
+    border-color: #ddd6fe !important;
+}
+
+.light-mode .mf-import-lineage-title {
+    color: #4c1d95 !important;
+}
+
+.light-mode .mf-import-lineage-hint {
+    color: #4b5563 !important;
+}
+
+/* Start screen (Light Mode) */
+.light-mode .mf-start-title {
+    color: #111827 !important;
+}
+
+.light-mode .mf-start-sub {
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-dropzone {
+    border-color: #c4b5fd !important;
+    background: #faf8ff !important;
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-dropzone:hover,
+.light-mode .mf-dropzone:focus-visible {
+    border-color: #7c3aed !important;
+    background: #f5f3ff !important;
+    box-shadow: 0 8px 22px rgba(124, 58, 237, 0.12) !important;
+}
+
+.light-mode .mf-dropzone.is-dragover {
+    border-color: #6d28d9 !important;
+    background: #ede9fe !important;
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-dropzone-icon-wrap {
+    background: #ede9fe !important;
+    border-color: #c4b5fd !important;
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-dropzone:hover .mf-dropzone-icon-wrap,
+.light-mode .mf-dropzone.is-dragover .mf-dropzone-icon-wrap {
+    background: #ddd6fe !important;
+    border-color: #7c3aed !important;
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-dropzone-title {
+    color: #1f2937 !important;
+}
+
+.light-mode .mf-start-btn {
+    background: #ffffff !important;
+    border-color: #d1d5db !important;
+    color: #1f2937 !important;
+}
+
+.light-mode .mf-start-btn svg {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-start-btn:hover {
+    background: #f5f3ff !important;
+    border-color: #8b5cf6 !important;
+    color: #4c1d95 !important;
+}
+
+.light-mode .mf-quick-action-icon {
+    background: #f5f3ff !important;
+    border-color: #ddd6fe !important;
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-quick-action-btn:hover .mf-quick-action-icon {
+    background: #ede9fe !important;
+    border-color: #8b5cf6 !important;
+    color: #4c1d95 !important;
+}
+
+.light-mode .mf-text-link {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-text-link:hover {
+    color: #4c1d95 !important;
+}
+
+.light-mode .mf-text-link-quiet {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-text-link-quiet:hover {
+    color: #374151 !important;
+}
+
+.light-mode .mf-start-folder-chip {
+    background: #f5f3ff !important;
+    border-color: #ddd6fe !important;
+}
+
+.light-mode .mf-start-folder-chip-label {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-start-folder-chip-path {
+    color: #111827 !important;
+}
+
+.light-mode .mf-start-folder-chip-hint {
+    color: #4b5563 !important;
+}
+
+/* Compact Project Configuration Cards (Light Mode) */
+.light-mode .enhanced-setup {
+    background: #ffffff !important;
+    border-color: #e5e7eb !important;
+}
+
+.light-mode .setup-header h3,
+.light-mode .section-title h4 {
+    color: #111827 !important;
+}
+
+.light-mode .setup-header p,
+.light-mode .section-subtitle,
+.light-mode .mf-skip-folder-row label {
+    color: #4b5563 !important;
+}
+
+.light-mode .config-section {
+    background: #f9fafb !important;
+    border-color: #e5e7eb !important;
+}
+
+.light-mode .config-section:hover {
+    background: #f5f3ff !important;
+    border-color: #c4b5fd !important;
+}
+
+.light-mode .enhanced-setup .section-icon {
+    background: #ede9fe !important;
+    border-color: #c4b5fd !important;
+    color: #6d28d9 !important;
+}
+
+.light-mode .enhanced-setup .browse-btn {
+    background: #f5f3ff !important;
+    border-color: #c4b5fd !important;
+    color: #6d28d9 !important;
+}
+
+.light-mode .enhanced-setup .browse-btn:hover {
+    background: #ede9fe !important;
+    border-color: #7c3aed !important;
+    color: #4c1d95 !important;
+}
+
+.light-mode .enhanced-input {
+    background: #ffffff !important;
+    border-color: #d1d5db !important;
+    color: #111827 !important;
+}

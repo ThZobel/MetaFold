@@ -187,40 +187,46 @@ const templateManager = {
         }
     },
 
-    // Open camera scanner for template QR / DataMatrix code
+    // Open camera scanner directly for template or project QR / DataMatrix / barcode
     openTemplateScanner() {
         if (!window.codeScannerModal || typeof window.codeScannerModal.open !== 'function') {
             window.app?.showError?.('Camera code scanner is not available.');
             return;
         }
         window.codeScannerModal.open({
-            fieldLabel: 'Template QR / DataMatrix',
+            fieldLabel: 'Template or Project Code',
             onDetected: async (decoded) => {
-                if (window.templateResolver && typeof window.templateResolver.resolveAndOpen === 'function') {
+                if (window.scanRouter && typeof window.scanRouter.handleScannedCode === 'function') {
+                    await window.scanRouter.handleScannedCode(decoded, { mode: 'auto', source: 'sidebar_camera' });
+                } else if (window.templateResolver && typeof window.templateResolver.resolveAndOpen === 'function') {
                     await window.templateResolver.resolveAndOpen(decoded);
                 } else {
-                    window.app?.showError?.('Template resolver is not available.');
+                    window.app?.showError?.('Code resolver is not available.');
                 }
             }
         });
     },
 
-    // Handle Enter in search field for USB/Bluetooth HID barcode scanners or pasted UUIDs
+    // Handle Enter in search field for USB/Bluetooth HID barcode scanners or pasted UUIDs (templates & projects)
     async handleSearchKeydown(event) {
         if (!event || event.key !== 'Enter') return;
         const searchInput = document.getElementById('templateSearchInput');
         const query = searchInput ? searchInput.value.trim() : '';
         if (!query) return;
 
-        const parsed = window.metafoldTemplateUuid?.parseTemplateCode?.(query);
+        const parsed = window.metafoldTemplateUuid?.parseAnyCode?.(query)
+            || window.metafoldTemplateUuid?.parseTemplateCode?.(query);
         if (parsed && parsed.matched && parsed.uuid) {
             event.preventDefault();
             this.hideSearchSuggestions();
-            if (window.templateResolver && typeof window.templateResolver.resolveAndOpen === 'function') {
-                const res = await window.templateResolver.resolveAndOpen(query);
-                if (res && res.success && searchInput) {
-                    searchInput.value = '';
-                }
+            let res = null;
+            if (window.scanRouter && typeof window.scanRouter.handleScannedCode === 'function') {
+                res = await window.scanRouter.handleScannedCode(query, { mode: 'auto', source: 'sidebar_search' });
+            } else if (window.templateResolver && typeof window.templateResolver.resolveAndOpen === 'function') {
+                res = await window.templateResolver.resolveAndOpen(query);
+            }
+            if (res && res.success && searchInput) {
+                searchInput.value = '';
             }
         }
     },
@@ -253,7 +259,8 @@ const templateManager = {
 
         this.searchState.debounceTimer = setTimeout(() => {
             this.performSearch(query);
-            const parsed = window.metafoldTemplateUuid?.parseTemplateCode?.(query);
+            const parsed = window.metafoldTemplateUuid?.parseAnyCode?.(query)
+                || window.metafoldTemplateUuid?.parseTemplateCode?.(query);
             if (parsed && parsed.matched) {
                 this.showSearchSuggestions();
             }
@@ -276,7 +283,8 @@ const templateManager = {
         }
 
         const query = searchInput.value.trim().toLowerCase();
-        const parsedCode = window.metafoldTemplateUuid?.parseTemplateCode?.(searchInput.value.trim());
+        const parsedCode = window.metafoldTemplateUuid?.parseAnyCode?.(searchInput.value.trim())
+            || window.metafoldTemplateUuid?.parseTemplateCode?.(searchInput.value.trim());
 
         // Don't show suggestions if query is empty or too short (unless it's a valid code)
         if (query.length < 2 && !(parsedCode && parsedCode.matched)) {
@@ -321,10 +329,14 @@ const templateManager = {
 
         const searchInput = document.getElementById('templateSearchInput');
         const rawQuery = searchInput ? searchInput.value.trim() : '';
-        const parsedCode = window.metafoldTemplateUuid?.parseTemplateCode?.(rawQuery);
+        const parsedCode = window.metafoldTemplateUuid?.parseAnyCode?.(rawQuery)
+            || window.metafoldTemplateUuid?.parseTemplateCode?.(rawQuery);
         let uuidActionHtml = '';
         if (parsedCode && parsedCode.matched && parsedCode.uuid) {
             const safeRaw = this.escapeHtml(rawQuery).replace(/'/g, '&#39;');
+            const actionLabel = parsedCode.kind === 'project'
+                ? '📁 Open Project by UUID'
+                : (parsedCode.kind === 'template' ? '📄 Open / Fetch Template by UUID' : '📷 Open by UUID');
             uuidActionHtml = `
                 <div class="search-suggestion-item"
                      onclick="templateManager.resolveScannedQuery('${safeRaw}')"
@@ -337,7 +349,7 @@ const templateManager = {
                          color: #ddd6fe;
                          font-weight: 600;
                      ">
-                    📷 Open / Fetch by UUID: <code>${this.escapeHtml(parsedCode.uuid.slice(0, 8))}…</code>
+                    ${actionLabel}: <code>${this.escapeHtml(parsedCode.uuid.slice(0, 8))}…</code>
                 </div>
             `;
         }
@@ -369,12 +381,15 @@ const templateManager = {
 
     async resolveScannedQuery(rawQuery) {
         this.hideSearchSuggestions();
-        if (window.templateResolver && typeof window.templateResolver.resolveAndOpen === 'function') {
-            const res = await window.templateResolver.resolveAndOpen(rawQuery);
-            const searchInput = document.getElementById('templateSearchInput');
-            if (res && res.success && searchInput) {
-                searchInput.value = '';
-            }
+        let res = null;
+        if (window.scanRouter && typeof window.scanRouter.handleScannedCode === 'function') {
+            res = await window.scanRouter.handleScannedCode(rawQuery, { mode: 'auto', source: 'sidebar_search' });
+        } else if (window.templateResolver && typeof window.templateResolver.resolveAndOpen === 'function') {
+            res = await window.templateResolver.resolveAndOpen(rawQuery);
+        }
+        const searchInput = document.getElementById('templateSearchInput');
+        if (res && res.success && searchInput) {
+            searchInput.value = '';
         }
     },
 
@@ -1365,6 +1380,9 @@ const templateManager = {
         if (exitExtend && window.projectManager?.extendContext?.active) {
             window.projectManager.clearExtendContext(true);
         }
+        if (exitExtend && window.projectManager?.folderContext && typeof window.projectManager.clearFolderContext === 'function') {
+            window.projectManager.clearFolderContext();
+        }
 
         const detailsElement = document.getElementById('templateDetails');
         const placeholderElement = document.getElementById('templatePlaceholder');
@@ -1586,6 +1604,11 @@ const templateManager = {
                 projectNameEl.value = resolvedName;
                 projectNameEl.dispatchEvent(new Event('input', { bubbles: true }));
             }
+        }
+
+        // A dropped ordinary folder takes precedence over template path defaults
+        if (window.projectManager?.folderContext?.active && typeof window.projectManager.applyFolderContextToForm === 'function') {
+            window.projectManager.applyFolderContextToForm();
         }
 
         this.updateActionButtons();

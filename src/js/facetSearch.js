@@ -1819,10 +1819,28 @@ const facetSearch = {
         return 'meta__' + key.replace(/[^a-zA-Z0-9]/g, '_');
     },
 
+    // Shared template-style SVG icons (viewBox 0 0 16 16) for Actions column & Quick Project Actions
+    _getActionIcons(size = 17) {
+        const s = Number(size) || 17;
+        const omeroSize = s + 1;
+        return {
+            folder: `<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4.2A1.2 1.2 0 0 1 2.7 3h3.2l1.4 1.6h6a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H2.7a1.2 1.2 0 0 1-1.2-1.2V4.2z"/></svg>`,
+            edit: `<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5H4a1.2 1.2 0 0 0-1.2 1.2v8.6A1.2 1.2 0 0 0 4 13.5h8a1.2 1.2 0 0 0 1.2-1.2V7"/><path d="M11.6 2.2l2.2 2.2-5.4 5.4-2.6.5.5-2.6 5.3-5.5z"/></svg>`,
+            addNote: `<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.2H4.2A1.2 1.2 0 0 0 3 3.4v9.2a1.2 1.2 0 0 0 1.2 1.2h7.6a1.2 1.2 0 0 0 1.2-1.2V8"/><path d="M5.5 6.2h3.2M5.5 9h2.2"/><path d="M11.8 2v4M9.8 4h4"/></svg>`,
+            qr: `<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="4.4" height="4.4" rx="0.8"/><rect x="9.4" y="2.2" width="4.4" height="4.4" rx="0.8"/><rect x="2.2" y="9.4" width="4.4" height="4.4" rx="0.8"/><path d="M9.5 9.5h1.8v1.8H9.5zM12.2 12.2h1.6v1.6h-1.6zM13.5 9.5v.8M9.5 13.5h.8"/></svg>`,
+            file: `<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="2" width="10" height="12" rx="1.3"/><path d="M5.6 5.5h4.8M5.6 8h4.8M5.6 10.5h3"/></svg>`,
+            readme: `<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.2 3.2A1.2 1.2 0 0 1 3.4 2h3.4A1.8 1.8 0 0 1 8 3.2 1.8 1.8 0 0 1 9.2 2h3.4a1.2 1.2 0 0 1 1.2 1.2v9.2a1.2 1.2 0 0 1-1.2 1.2H9.2A1.8 1.8 0 0 0 8 14.2a1.8 1.8 0 0 0-1.2-.6H3.4a1.2 1.2 0 0 1-1.2-1.2V3.2z"/><path d="M8 3.2v10.6"/></svg>`,
+            omero: `<svg viewBox="0 0 16 16" width="${omeroSize}" height="${omeroSize}" fill="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="1.9"/><circle cx="8" cy="2.6" r="1.25"/><circle cx="12.7" cy="5.3" r="1.25"/><circle cx="12.7" cy="10.7" r="1.25"/><circle cx="8" cy="13.4" r="1.25"/><circle cx="3.3" cy="10.7" r="1.25"/><circle cx="3.3" cy="5.3" r="1.25"/></svg>`,
+            elabftw: `<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h4M7 2v3.5L3 12.2A1.3 1.3 0 0 0 4.1 14h7.8a1.3 1.3 0 0 0 1.1-1.8L9 5.5V2"/><path d="M4.6 10.5h6.8"/></svg>`,
+            rspace: `<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="2" width="10" height="12" rx="1.3"/><path d="M6 5.5h4M6 8h4M6 10.5h2.5"/></svg>`,
+        };
+    },
+
     // Extract integration URLs from a project object (searches multiple locations)
     _extractUrls(project) {
         let omeroUrl = '';
         let elabUrl = '';
+        let rspaceUrl = '';
 
         // Primary source: integrations object
         if (project.integrations) {
@@ -1831,6 +1849,17 @@ const facetSearch = {
 
             const e = project.integrations.elabftw || project.integrations.elabFTW || {};
             elabUrl = e.url || e.link || '';
+
+            const r = project.integrations.rspace || project.integrations.RSpace || {};
+            rspaceUrl = r.url || r.link || '';
+        }
+
+        // Secondary source: metadata.metafold_integration.external_links
+        const ext = project.metadata?.metafold_integration?.external_links;
+        if (ext && typeof ext === 'object') {
+            if (!omeroUrl && ext.omero) omeroUrl = typeof ext.omero === 'string' ? ext.omero : (ext.omero.url || ext.omero.webUrl || '');
+            if (!elabUrl && ext.elabftw) elabUrl = typeof ext.elabftw === 'string' ? ext.elabftw : (ext.elabftw.url || '');
+            if (!rspaceUrl && ext.rspace) rspaceUrl = typeof ext.rspace === 'string' ? ext.rspace : (ext.rspace.url || '');
         }
 
         // Fallback: scan flatMeta for http links containing 'omero'
@@ -1844,7 +1873,7 @@ const facetSearch = {
             }
         }
 
-        return { omeroUrl, elabUrl };
+        return { omeroUrl, elabUrl, rspaceUrl };
     },
 
     // Build row objects for Tabulator from a results array.
@@ -1854,9 +1883,9 @@ const facetSearch = {
         const self = this;
 
         const buildRow = (item, type) => {
-            const { omeroUrl, elabUrl } = type === 'project'
+            const { omeroUrl, elabUrl, rspaceUrl } = type === 'project'
                 ? self._extractUrls(item)
-                : { omeroUrl: '', elabUrl: '' };
+                : { omeroUrl: '', elabUrl: '', rspaceUrl: '' };
 
             const row = {
                 _path: item.path || item.sidecarPath || '',
@@ -1869,6 +1898,7 @@ const facetSearch = {
                 created: item.created || (item.file && item.file.modified) || item.generated_at || null,
                 omero_url: omeroUrl,
                 elab_url: elabUrl,
+                rspace_url: rspaceUrl,
             };
 
             // All metadata keys → safe field names
@@ -2034,7 +2064,7 @@ const facetSearch = {
 
             cols.forEach(col => {
                 const field = typeof col.getField === 'function' ? col.getField() : null;
-                if (!field || field === 'name' || field === '_actions' || field === 'omero_url' || field === 'elab_url') return;
+                if (!field || field === 'name' || field === '_actions' || field === 'omero_url' || field === 'elab_url' || field === 'rspace_url') return;
                 const isVis = typeof col.isVisible === 'function' ? col.isVisible() : true;
                 if (!isVis) return;
 
@@ -2285,46 +2315,61 @@ const facetSearch = {
             download: true,
         });
 
+        cols.push({
+            title: 'RSpace Link',
+            field: 'rspace_url',
+            visible: false,
+            download: true,
+        });
+
+        // Shared template-style SVG icons (viewBox 0 0 16 16) for both table Actions & Details Quick Actions
+        const ROW_ACTION_ICONS = this._getActionIcons();
+
         // Actions column – shown in table, excluded from CSV (clicking any row opens details on the right)
         cols.push({
             title: 'Actions',
             field: '_actions',
             download: false,
             headerSort: false,
-            width: 146,
+            width: 184,
+            minWidth: 156,
             formatter: (cell) => {
                 const row = cell.getRow().getData();
                 const path = (row.path || '').replace(/"/g, '&quot;');
                 const sidecarPath = (row._sidecarPath || '').replace(/"/g, '&quot;');
-                let html = ``;
+                let items = '';
                 if (window.facetSearch.isTemplateHub) {
-                    html += `<button class="btn btn-small facet-act-install" data-path="${path}" style="background:#7c3aed; color:white; border:none; border-radius:4px; padding:4px 8px; font-size:0.75rem; cursor:pointer;" title="Install Template">📥 Install</button>`;
+                    return `<button class="btn btn-small facet-act-install" data-path="${path}" style="background:#7c3aed; color:white; border:none; border-radius:4px; padding:4px 8px; font-size:0.75rem; cursor:pointer;" title="Install Template">📥 Install</button>`;
                 } else if (row._type === 'file_sidecar') {
                     const targetFile = path || sidecarPath;
-                    html += `<button class="btn btn-small facet-act-show-file" data-path="${targetFile}" title="Show file in Explorer">📁</button>`;
+                    items += `<button type="button" class="facet-row-icon-btn facet-act-show-file" data-path="${targetFile}" title="Show file in Explorer" aria-label="Show file in Explorer">${ROW_ACTION_ICONS.folder}</button>`;
                     if (sidecarPath) {
-                        html += ` <button class="btn btn-small facet-act-open-sidecar" data-sidecar-path="${sidecarPath}" title="Open Sidecar JSON (${sidecarPath})">📄</button>`;
+                        items += `<button type="button" class="facet-row-icon-btn facet-act-open-sidecar" data-sidecar-path="${sidecarPath}" title="Open Sidecar JSON (${sidecarPath})" aria-label="Open Sidecar JSON">${ROW_ACTION_ICONS.file}</button>`;
                     }
                 } else {
                     const rawUuid = row.projectId || row.metafold_project_id || row.metadata?.metafold_project_id || '';
                     const projUuid = window.metafoldTemplateUuid?.normalizeUuid
                         ? window.metafoldTemplateUuid.normalizeUuid(rawUuid)
                         : rawUuid;
-                    html += `<button class="btn btn-small facet-act-open" data-path="${path}" title="Open Project Folder">📁</button>`;
-                    html += ` <button class="btn btn-small facet-act-add-note" data-path="${path}" title="Add Note / Observation">➕</button>`;
+                    items += `<button type="button" class="facet-row-icon-btn facet-act-open" data-path="${path}" title="Open Project Folder" aria-label="Open Project Folder">${ROW_ACTION_ICONS.folder}</button>`;
+                    items += `<button type="button" class="facet-row-icon-btn facet-act-add-note" data-path="${path}" title="Add Note / Observation" aria-label="Add Note">${ROW_ACTION_ICONS.addNote}</button>`;
                     if (projUuid) {
-                        html += ` <button class="btn btn-small facet-act-qr" data-path="${path}" title="Project QR / DataMatrix &amp; Zebra ZPL Label">📱</button>`;
+                        items += `<button type="button" class="facet-row-icon-btn facet-act-qr" data-path="${path}" title="Project QR / DataMatrix &amp; Label Code" aria-label="Project QR Code">${ROW_ACTION_ICONS.qr}</button>`;
                     }
                 }
                 if (row.omero_url) {
                     const u = row.omero_url.replace(/"/g, '&quot;');
-                    html += ` <a class="integration-icon-link facet-act-link" href="#" data-url="${u}" title="Open in OMERO">🔵</a>`;
+                    items += `<a class="facet-row-icon-btn facet-act-link facet-act-omero" href="#" data-url="${u}" title="Open in OMERO" aria-label="Open in OMERO">${ROW_ACTION_ICONS.omero}</a>`;
                 }
                 if (row.elab_url) {
                     const u = row.elab_url.replace(/"/g, '&quot;');
-                    html += ` <a class="integration-icon-link facet-act-link" href="#" data-url="${u}" title="Open in eLabFTW">🟢</a>`;
+                    items += `<a class="facet-row-icon-btn facet-act-link facet-act-elab" href="#" data-url="${u}" title="Open in eLabFTW" aria-label="Open in eLabFTW">${ROW_ACTION_ICONS.elabftw}</a>`;
                 }
-                return html;
+                if (row.rspace_url) {
+                    const u = row.rspace_url.replace(/"/g, '&quot;');
+                    items += `<a class="facet-row-icon-btn facet-act-link facet-act-rspace" href="#" data-url="${u}" title="Open in RSpace" aria-label="Open in RSpace">${ROW_ACTION_ICONS.rspace}</a>`;
+                }
+                return `<div class="facet-row-actions">${items}</div>`;
             },
             cellClick: (e, cell) => {
                 const target = e.target.closest('.facet-act-open, .facet-act-add-note, .facet-act-qr, .facet-act-show-file, .facet-act-open-sidecar, .facet-act-link, .facet-act-install');
@@ -3464,6 +3509,85 @@ const facetSearch = {
         } else if (window.electronAPI?.openFolder) {
             window.electronAPI.openFolder(targetPath);
         }
+    },
+
+    // Select and inspect a specific project by UUID, path, or name (used by scanned project Reveal in Discover)
+    selectAndInspectProject({ uuid = null, path = null, name = null } = {}) {
+        if (!Array.isArray(this.masterData) || this.masterData.length === 0) return false;
+
+        const targetUuid = uuid ? String(uuid).trim().toLowerCase() : '';
+        const normPath = (p) => String(p || '').replace(/[\\/]+/g, '/').replace(/\/+$/, '').toLowerCase();
+        const targetPathNorm = path ? normPath(path) : '';
+        const targetName = name ? String(name).trim() : '';
+
+        const getRowUuid = (item) => String(
+            item?.metafold_project_id || item?.projectId || item?.metadata?.metafold_project_id || ''
+        ).trim().toLowerCase();
+
+        let found = null;
+        if (targetUuid) {
+            found = this.masterData.find(p => getRowUuid(p) === targetUuid) || null;
+        }
+        if (!found && targetPathNorm) {
+            found = this.masterData.find(p => normPath(p.path) === targetPathNorm) || null;
+        }
+        if (!found && targetName) {
+            found = this.masterData.find(p => String(p.name || '').trim() === targetName) || null;
+        }
+        if (!found) return false;
+
+        // Clear active text filter so the target row is visible in the table
+        if (this.textSearchQuery) {
+            const searchInput = document.getElementById('facetTextSearchInput');
+            if (searchInput) searchInput.value = '';
+            if (typeof this.handleTextSearch === 'function') {
+                this.handleTextSearch('');
+            }
+        }
+
+        const foundPathNorm = normPath(found.path);
+        const foundUuid = getRowUuid(found);
+
+        const trySelectRow = () => {
+            if (!this.tabulatorInstance || typeof this.tabulatorInstance.getRows !== 'function') return false;
+            try {
+                const rows = this.tabulatorInstance.getRows();
+                if (!Array.isArray(rows) || rows.length === 0) return false;
+
+                const matchingRow = rows.find(r => {
+                    const d = typeof r.getData === 'function' ? r.getData() : null;
+                    if (!d) return false;
+                    if (foundUuid && getRowUuid(d) === foundUuid) return true;
+                    if (foundPathNorm && (normPath(d.path) === foundPathNorm || normPath(d._path) === foundPathNorm)) return true;
+                    return found.id !== undefined && d.id === found.id;
+                });
+
+                if (matchingRow) {
+                    this.tabulatorInstance.deselectRow();
+                    matchingRow.select();
+                    try {
+                        this.tabulatorInstance.scrollToRow(matchingRow, 'center', false);
+                    } catch (_) {
+                        try { matchingRow.scrollTo(); } catch (_2) { }
+                    }
+                    return true;
+                }
+            } catch (_) { }
+            return false;
+        };
+
+        this.showProjectDetails(found);
+
+        if (!trySelectRow() && this.tabulatorInstance) {
+            if (typeof this.tabulatorInstance.on === 'function') {
+                try {
+                    this.tabulatorInstance.on('tableBuilt', () => trySelectRow());
+                } catch (_) { }
+            }
+            setTimeout(() => trySelectRow(), 120);
+        }
+
+        return true;
     },
 
     // Filter the table for all projects referencing or providing a given Lineage ID / Project Name
@@ -4608,6 +4732,8 @@ const facetSearch = {
                 : projectId
         );
 
+        const detailIcons = this._getActionIcons(16);
+
         let html = `
             <div style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid rgba(139, 92, 246, 0.25);">
                 <h3 style="margin: 0 0 6px 0; color: #a78bfa; font-size: 1.1rem; word-break: break-word;">📁 ${project.name || 'Project'}</h3>
@@ -4624,33 +4750,33 @@ const facetSearch = {
             <!-- Quick Project Actions -->
             <div class="facet-quick-actions" style="margin-bottom: 14px;">
                 <button class="facet-detail-action-btn facet-action-folder" onclick="window.electronAPI.openFolder('${escapedPath}')" title="Open project folder in file explorer">
-                    <span class="btn-icon">📂</span> Open Folder
+                    <span class="btn-icon">${detailIcons.folder}</span> Open Folder
                 </button>
                 <button class="facet-detail-action-btn facet-action-edit" id="facetBtnEditMetadata" title="Edit project metadata in-place">
-                    <span class="btn-icon">✏️</span> Edit Metadata
+                    <span class="btn-icon">${detailIcons.edit}</span> Edit Metadata
                 </button>
                 <button class="facet-detail-action-btn facet-action-note" id="facetBtnAddNote" title="Add a structured observation or note">
-                    <span class="btn-icon">➕</span> Add Note
+                    <span class="btn-icon">${detailIcons.addNote}</span> Add Note
                 </button>
                 ${hasValidProjectUuid ? `
-                <button class="facet-detail-action-btn facet-action-qr" id="facetBtnProjectQr" title="Show Project QR / DataMatrix Code &amp; Zebra ZPL Label">
-                    <span class="btn-icon">📱</span> Label / ZPL
+                <button class="facet-detail-action-btn facet-action-qr" id="facetBtnProjectQr" title="Show Project QR / DataMatrix Code &amp; Label">
+                    <span class="btn-icon">${detailIcons.qr}</span> Label / ZPL
                 </button>` : ''}
                 ${project.hasReadme ? `
                 <button class="facet-detail-action-btn facet-action-readme" onclick="window.projectScanner.openReadme('${escapedPath}', '${escapedName}')" title="Open formatted README.html">
-                    <span class="btn-icon">📖</span> README.html
+                    <span class="btn-icon">${detailIcons.readme}</span> README.html
                 </button>` : ''}
                 ${omeroUrl ? `
                 <button class="facet-detail-action-btn facet-action-omero" onclick="window.electronAPI.openExternal('${escJs(omeroUrl)}')" title="Open linked dataset in OMERO">
-                    <span class="btn-icon">🔵</span> OMERO
+                    <span class="btn-icon">${detailIcons.omero}</span> OMERO
                 </button>` : ''}
                 ${elabUrl ? `
                 <button class="facet-detail-action-btn facet-action-elab" onclick="window.electronAPI.openExternal('${escJs(elabUrl)}')" title="Open linked experiment in eLabFTW">
-                    <span class="btn-icon">🟢</span> eLabFTW
+                    <span class="btn-icon">${detailIcons.elabftw}</span> eLabFTW
                 </button>` : ''}
                 ${rspaceUrl ? `
                 <button class="facet-detail-action-btn facet-action-rspace" onclick="window.electronAPI.openExternal('${escJs(rspaceUrl)}')" title="Open linked document in RSpace">
-                    <span class="btn-icon">🟠</span> RSpace
+                    <span class="btn-icon">${detailIcons.rspace}</span> RSpace
                 </button>` : ''}
             </div>
 

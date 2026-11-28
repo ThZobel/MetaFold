@@ -812,6 +812,13 @@ body.light-mode .discovery-tile-option label strong {
     color: #f8fafc;
 }
 
+.facet-detail-action-btn .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
 .facet-detail-action-btn:hover {
     transform: translateY(-1px);
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
@@ -1796,15 +1803,168 @@ body.light-mode .facet-category-clear:hover {
     color: #fff;
 }
 
-.facet-act-add-note {
-    background: rgba(52, 211, 153, 0.15);
-    color: #34d399;
-    border: 1px solid rgba(52, 211, 153, 0.3);
+/* Unified Table Row Action Icon Buttons (Dark & Light Mode) */
+.facet-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    vertical-align: middle;
 }
 
-.facet-act-add-note:hover {
-    background: rgba(52, 211, 153, 0.3);
-    color: #fff;
+.facet-row-icon-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
+    cursor: pointer;
+    text-decoration: none;
+    flex-shrink: 0;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.facet-row-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.facet-row-icon-btn.facet-act-add-note {
+    background: rgba(52, 211, 153, 0.14);
+    color: #34d399;
+    border-color: rgba(52, 211, 153, 0.32);
+}
+
+.facet-row-icon-btn.facet-act-add-note:hover {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: #34d399;
+    color: #ffffff;
+}
+
+.facet-row-icon-btn.facet-act-qr {
+    background: rgba(139, 92, 246, 0.14);
+    color: #c4b5fd;
+    border-color: rgba(139, 92, 246, 0.32);
+}
+
+.facet-row-icon-btn.facet-act-qr:hover {
+    background: rgba(139, 92, 246, 0.3);
+    border-color: #a855f7;
+    color: #ffffff;
+}
+
+.facet-row-icon-btn.facet-act-omero {
+    background: rgba(59, 130, 246, 0.16);
+    color: #60a5fa;
+    border-color: rgba(59, 130, 246, 0.36);
+}
+
+.facet-row-icon-btn.facet-act-omero:hover {
+    background: rgba(59, 130, 246, 0.32);
+    border-color: #60a5fa;
+    color: #ffffff;
+}
+
+.facet-row-icon-btn.facet-act-elab {
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.36);
+}
+
+.facet-row-icon-btn.facet-act-elab:hover {
+    background: rgba(16, 185, 129, 0.32);
+    border-color: #34d399;
+    color: #ffffff;
+}
+
+.facet-row-icon-btn.facet-act-rspace {
+    background: rgba(249, 115, 22, 0.16);
+    color: #fb923c;
+    border-color: rgba(249, 115, 22, 0.36);
+}
+
+.facet-row-icon-btn.facet-act-rspace:hover {
+    background: rgba(249, 115, 22, 0.32);
+    border-color: #fb923c;
+    color: #ffffff;
+}
+
+body.light-mode .facet-row-icon-btn {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+
+body.light-mode .facet-row-icon-btn:hover {
+    background: #e2e8f0;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-add-note {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #059669;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-add-note:hover {
+    background: #10b981;
+    border-color: #059669;
+    color: #ffffff;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-qr {
+    background: #f5f3ff;
+    border-color: #c4b5fd;
+    color: #6d28d9;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-qr:hover {
+    background: #7c3aed;
+    border-color: #6d28d9;
+    color: #ffffff;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-omero {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #2563eb;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-omero:hover {
+    background: #2563eb;
+    border-color: #1d4ed8;
+    color: #ffffff;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-elab {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #059669;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-elab:hover {
+    background: #059669;
+    border-color: #047857;
+    color: #ffffff;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-rspace {
+    background: #fff7ed;
+    border-color: #fdba74;
+    color: #ea580c;
+}
+
+body.light-mode .facet-row-icon-btn.facet-act-rspace:hover {
+    background: #ea580c;
+    border-color: #c2410c;
+    color: #ffffff;
 }
 
 /* Light mode overrides for Inline Editor & Note Composer */

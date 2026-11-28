@@ -635,6 +635,7 @@ window.loadSettingsIntoModal = async function () {
     try {
         // General settings with proper async handling
         const userMgmtEl = document.getElementById('userManagementEnabled');
+        const globalHidEl = document.getElementById('globalHidScannerEnabled');
         const themeEl = document.getElementById('themeSelect');
         const autoSaveEl = document.getElementById('autoSaveEnabled');
         const showTipsEl = document.getElementById('showTipsEnabled');
@@ -645,6 +646,17 @@ window.loadSettingsIntoModal = async function () {
             console.log('🔧 Loading user management setting:', userMgmtEnabled);
             userMgmtEl.checked = userMgmtEnabled === true;
             console.log('🔧 Checkbox set to:', userMgmtEl.checked);
+        }
+
+        if (globalHidEl) {
+            const storedHid = await sm.get('general.global_hid_scanner_enabled');
+            const hidEnabled = storedHid !== undefined
+                ? storedHid !== false
+                : (window.scanRouter ? window.scanRouter.isGlobalHidEnabled() : true);
+            globalHidEl.checked = hidEnabled;
+            if (window.scanRouter && typeof window.scanRouter.setGlobalHidEnabled === 'function') {
+                window.scanRouter.setGlobalHidEnabled(hidEnabled);
+            }
         }
 
         if (themeEl) themeEl.value = await sm.get('general.theme');
@@ -1024,6 +1036,22 @@ window.updateUserManagementSetting = async function () {
     } catch (error) {
         console.error('❌ Error updating user management setting:', error);
         checkbox.checked = !enabled; // Revert on error
+    }
+};
+
+window.updateGlobalHidScannerSetting = async function () {
+    const checkbox = document.getElementById('globalHidScannerEnabled');
+    if (!checkbox) return;
+    const enabled = Boolean(checkbox.checked);
+    try {
+        if (window.scanRouter && typeof window.scanRouter.setGlobalHidEnabled === 'function') {
+            window.scanRouter.setGlobalHidEnabled(enabled);
+        }
+        if (window.settingsManager && typeof window.settingsManager.set === 'function') {
+            await window.settingsManager.set('general.global_hid_scanner_enabled', enabled);
+        }
+    } catch (error) {
+        console.error('❌ Error updating global HID scanner setting:', error);
     }
 };
 

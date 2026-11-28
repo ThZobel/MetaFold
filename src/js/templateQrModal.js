@@ -576,7 +576,7 @@
                     <div class="mf-qr-zpl-box">
                         <div class="mf-qr-zpl-header">
                             <span>🦓 Zebra ZPL (ZD421)</span>
-                            <span class="mf-qr-zpl-hint">Druckt Code + Name nativ am Drucker</span>
+                            <span class="mf-qr-zpl-hint">Prints code + name natively on ZPL thermal printers</span>
                         </div>
                         <div class="mf-qr-zpl-controls">
                             <select id="mfQrZplPreset" class="mf-qr-zpl-select" aria-label="Label size">

@@ -125,25 +125,69 @@
     }
 
     /**
-     * Parse scanned/entered template codes into canonical UUID.
-     * Supports:
-     * - `metafold:tpl:<uuid>`
-     * - `metafold://template/<uuid>`
-     * - bare `<uuid>`
-     * - URLs containing `templateUuid=<uuid>` or `tpl=<uuid>` (query or hash)
+     * Normalize common Windows German (QWERTZ) vs US-HID barcode scanner keyboard
+     * layout mismatches on MetaFold URIs and UUIDs (e.g. `:` typed as `Ö`, `-` as `ß`, `/` as `-`).
+     * Only activates when the input clearly matches a mangled MetaFold URI or UUID pattern.
      *
      * @param {*} rawInput
-     * @returns {{ matched: boolean, uuid: string|null, format: 'uri'|'raw'|'url'|null }}
+     * @returns {{ value: string, layoutCorrected: boolean }}
      */
-    function parseTemplateCode(rawInput) {
+    function normalizeHidKeyboardLayout(rawInput) {
         if (typeof rawInput !== 'string') {
-            return { matched: false, uuid: null, format: null };
+            return { value: '', layoutCorrected: false };
         }
         const trimmed = rawInput.trim();
         if (!trimmed) {
-            return { matched: false, uuid: null, format: null };
+            return { value: '', layoutCorrected: false };
         }
 
+        // Case 1: Mangled `metafold:tpl:<uuid>` or `metafold:proj:<uuid>` (e.g. `metafoldÖtplÖ...ß...`)
+        const mangledCompact = trimmed.match(/^metafold[Öö;](tpl|proj)[Öö;]([0-9a-fß-]+)$/i);
+        if (mangledCompact) {
+            const prefix = mangledCompact[1].toLowerCase();
+            const fixedUuid = mangledCompact[2].replace(/ß/g, '-');
+            if (isValidUuid(fixedUuid)) {
+                return {
+                    value: `metafold:${prefix}:${fixedUuid.toLowerCase()}`,
+                    layoutCorrected: true
+                };
+            }
+        }
+
+        // Case 2: Mangled `metafold://template/<uuid>` or `metafold://project/<uuid>`
+        // On DE QWERTZ with US-HID, `:` -> `Ö`, `/` -> `-` (so `://` -> `Ö--` and `/<uuid>` -> `-<uuid>`).
+        const mangledDeepLink = trimmed.match(/^metafold[Öö;]--(template|project)-([0-9a-fß-]+)$/i);
+        if (mangledDeepLink) {
+            const kind = mangledDeepLink[1].toLowerCase();
+            const fixedUuid = mangledDeepLink[2].replace(/ß/g, '-');
+            if (isValidUuid(fixedUuid)) {
+                return {
+                    value: `metafold://${kind}/${fixedUuid.toLowerCase()}`,
+                    layoutCorrected: true
+                };
+            }
+        }
+
+        // Case 3: Mangled bare UUID where `-` was typed as `ß`
+        if (/^[0-9a-f]{8}ß[0-9a-f]{4}ß[1-5][0-9a-f]{3}ß[89ab][0-9a-f]{3}ß[0-9a-f]{12}$/i.test(trimmed)) {
+            const fixedUuid = trimmed.replace(/ß/g, '-').toLowerCase();
+            if (isValidUuid(fixedUuid)) {
+                return {
+                    value: fixedUuid,
+                    layoutCorrected: true
+                };
+            }
+        }
+
+        return { value: trimmed, layoutCorrected: false };
+    }
+
+    /**
+     * Internal parser for template codes against an already trimmed/normalized string.
+     * @param {string} trimmed
+     * @returns {{ matched: boolean, uuid: string|null, format: 'uri'|'raw'|'url'|null }}
+     */
+    function _parseTemplateCodeDirect(trimmed) {
         // 1. Compact MetaFold URI: metafold:tpl:<uuid>
         const tplUriMatch = trimmed.match(/^metafold:tpl:([^\s?#]+)/i);
         if (tplUriMatch) {
@@ -188,6 +232,37 @@
     }
 
     /**
+     * Parse scanned/entered template codes into canonical UUID.
+     * Supports:
+     * - `metafold:tpl:<uuid>`
+     * - `metafold://template/<uuid>`
+     * - bare `<uuid>`
+     * - URLs containing `templateUuid=<uuid>` or `tpl=<uuid>` (query or hash)
+     *
+     * @param {*} rawInput
+     * @returns {{ matched: boolean, uuid: string|null, format: 'uri'|'raw'|'url'|null }}
+     */
+    function parseTemplateCode(rawInput) {
+        if (typeof rawInput !== 'string') {
+            return { matched: false, uuid: null, format: null };
+        }
+        const trimmed = rawInput.trim();
+        if (!trimmed) {
+            return { matched: false, uuid: null, format: null };
+        }
+
+        const direct = _parseTemplateCodeDirect(trimmed);
+        if (direct.matched) return direct;
+
+        const normalized = normalizeHidKeyboardLayout(trimmed);
+        if (normalized.layoutCorrected) {
+            return _parseTemplateCodeDirect(normalized.value);
+        }
+
+        return { matched: false, uuid: null, format: null };
+    }
+
+    /**
      * Format compact MetaFold Project URI for QR/DataMatrix encoding.
      * @param {string} uuid
      * @returns {string|null}
@@ -198,26 +273,11 @@
     }
 
     /**
-     * Parse scanned/entered project codes into canonical UUID.
-     * Strictly ignores template URIs (`metafold:tpl:...`, `metafold://template/...`).
-     * Supports:
-     * - `metafold:proj:<uuid>`
-     * - `metafold://project/<uuid>`
-     * - bare `<uuid>`
-     * - URLs containing `projectUuid=<uuid>` or `proj=<uuid>` (query or hash)
-     *
-     * @param {*} rawInput
+     * Internal parser for project codes against an already trimmed/normalized string.
+     * @param {string} trimmed
      * @returns {{ matched: boolean, uuid: string|null, format: 'uri'|'raw'|'url'|null }}
      */
-    function parseProjectCode(rawInput) {
-        if (typeof rawInput !== 'string') {
-            return { matched: false, uuid: null, format: null };
-        }
-        const trimmed = rawInput.trim();
-        if (!trimmed) {
-            return { matched: false, uuid: null, format: null };
-        }
-
+    function _parseProjectCodeDirect(trimmed) {
         // 1. Compact MetaFold Project URI: metafold:proj:<uuid>
         const projUriMatch = trimmed.match(/^metafold:proj:([^\s?#]+)/i);
         if (projUriMatch) {
@@ -262,6 +322,99 @@
     }
 
     /**
+     * Parse scanned/entered project codes into canonical UUID.
+     * Strictly ignores template URIs (`metafold:tpl:...`, `metafold://template/...`).
+     * Supports:
+     * - `metafold:proj:<uuid>`
+     * - `metafold://project/<uuid>`
+     * - bare `<uuid>`
+     * - URLs containing `projectUuid=<uuid>` or `proj=<uuid>` (query or hash)
+     *
+     * @param {*} rawInput
+     * @returns {{ matched: boolean, uuid: string|null, format: 'uri'|'raw'|'url'|null }}
+     */
+    function parseProjectCode(rawInput) {
+        if (typeof rawInput !== 'string') {
+            return { matched: false, uuid: null, format: null };
+        }
+        const trimmed = rawInput.trim();
+        if (!trimmed) {
+            return { matched: false, uuid: null, format: null };
+        }
+
+        const direct = _parseProjectCodeDirect(trimmed);
+        if (direct.matched) return direct;
+
+        const normalized = normalizeHidKeyboardLayout(trimmed);
+        if (normalized.layoutCorrected) {
+            return _parseProjectCodeDirect(normalized.value);
+        }
+
+        return { matched: false, uuid: null, format: null };
+    }
+
+    /**
+     * Unified parser for any scanned/entered MetaFold code (template, project, or ambiguous bare UUID).
+     * Applies defensive DE/US HID keyboard layout normalization when needed.
+     *
+     * @param {*} rawInput
+     * @returns {{ matched: boolean, kind: 'template'|'project'|'ambiguous_uuid'|'unknown', uuid: string|null, format: 'uri'|'raw'|'url'|null, normalizedInput: string, layoutCorrected: boolean }}
+     */
+    function parseAnyCode(rawInput) {
+        if (typeof rawInput !== 'string') {
+            return { matched: false, kind: 'unknown', uuid: null, format: null, normalizedInput: '', layoutCorrected: false };
+        }
+        const { value: candidate, layoutCorrected } = normalizeHidKeyboardLayout(rawInput);
+        if (!candidate) {
+            return { matched: false, kind: 'unknown', uuid: null, format: null, normalizedInput: '', layoutCorrected: false };
+        }
+
+        const tpl = _parseTemplateCodeDirect(candidate);
+        if (tpl.matched && tpl.format !== 'raw') {
+            return {
+                matched: true,
+                kind: 'template',
+                uuid: tpl.uuid,
+                format: tpl.format,
+                normalizedInput: candidate,
+                layoutCorrected
+            };
+        }
+
+        const proj = _parseProjectCodeDirect(candidate);
+        if (proj.matched && proj.format !== 'raw') {
+            return {
+                matched: true,
+                kind: 'project',
+                uuid: proj.uuid,
+                format: proj.format,
+                normalizedInput: candidate,
+                layoutCorrected
+            };
+        }
+
+        if (tpl.matched && tpl.format === 'raw') {
+            return {
+                matched: true,
+                kind: 'ambiguous_uuid',
+                uuid: tpl.uuid,
+                format: 'raw',
+                normalizedInput: candidate,
+                layoutCorrected
+            };
+        }
+
+        return {
+            matched: false,
+            kind: 'unknown',
+            uuid: null,
+            format: null,
+            normalizedInput: candidate,
+            layoutCorrected: false
+        };
+    }
+
+    /**
      * Extract canonical project UUID from a scanned URI/code, or return trimmed input unchanged
      * for non-UUID sample IDs, project names, and anchors.
      * @param {*} rawInput
@@ -288,6 +441,7 @@
         UUID_REGEX,
         isValidUuid,
         normalizeUuid,
+        normalizeHidKeyboardLayout,
         generateTemplateUuid,
         ensureTemplateUuid,
         assignTemplateUuid,
@@ -295,6 +449,7 @@
         parseTemplateCode,
         formatProjectUri,
         parseProjectCode,
+        parseAnyCode,
         extractProjectRefId
     };
 }));

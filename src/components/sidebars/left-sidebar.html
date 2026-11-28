@@ -98,7 +98,7 @@
     <div class="template-search" style="margin-top: 10px; margin-bottom: 4px;">
         <div class="search-container" style="position: relative;">
             <div style="display: flex; align-items: center; gap: 6px;">
-                <input type="text" id="templateSearchInput" placeholder="🔍 Search templates or scan UUID..."
+                <input type="text" id="templateSearchInput" placeholder="🔍 Search or scan..."
                     onInput="templateManager.handleSearch()" onFocus="templateManager.showSearchSuggestions()"
                     onBlur="templateManager.hideSearchSuggestions()"
                     onkeydown="templateManager.handleSearchKeydown(event)" style="
@@ -114,8 +114,8 @@
            ">
                 <button type="button" id="scanTemplateCodeBtn" class="btn btn-secondary mf-sidebar-scan-btn"
                     onclick="templateManager.openTemplateScanner()"
-                    title="Scan Template QR / DataMatrix Code (Camera)"
-                    aria-label="Scan Template QR or DataMatrix Code">
+                    title="Scan Template or Project code with camera"
+                    aria-label="Scan Template or Project code with camera">
                     📷
                 </button>
             </div>

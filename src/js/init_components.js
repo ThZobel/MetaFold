@@ -51,6 +51,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
+        if (window.scanRouter && typeof window.scanRouter.init === 'function') {
+            window.scanRouter.init();
+        }
+
+        if (window.startScreen && typeof window.startScreen.init === 'function') {
+            window.startScreen.init();
+        }
+
         console.log('✅ All components initialized');
     } catch (error) {
         console.error('❌ Error initializing components:', error);

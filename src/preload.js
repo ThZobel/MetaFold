@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // MetaFold v0.0.1 - Secure API for renderer process
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -13,6 +13,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // Open folder dialog
     selectFolder: () => ipcRenderer.invoke('select-folder'),
     selectFolders: () => ipcRenderer.invoke('select-folders'),
+
+    // Resolve the absolute path of a File/folder dropped into the window
+    // (File.path was removed in newer Electron versions; legacy builds still expose it)
+    getPathForFile: (file) => {
+        try {
+            if (webUtils && typeof webUtils.getPathForFile === 'function') {
+                return webUtils.getPathForFile(file);
+            }
+        } catch (_) { /* fall through */ }
+        return (file && file.path) || '';
+    },
     selectFile: (options) => ipcRenderer.invoke('select-file', options),
     showOpenDialog: (options) => ipcRenderer.invoke('select-file', options),
     showSaveDialog: (options) => ipcRenderer.invoke('show-save-dialog', options),

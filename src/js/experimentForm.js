@@ -140,6 +140,11 @@ const experimentForm = {
             // 5. Clear any temporary field order
             this.tempFieldOrder = null;
 
+            // 6. Clear any active project-field import banner/undo state
+            if (window.projectFieldImporter && typeof window.projectFieldImporter.clearBanner === 'function') {
+                window.projectFieldImporter.clearBanner(true);
+            }
+
             console.log('✅ Form completely reset for new template');
 
         } catch (error) {
@@ -188,6 +193,12 @@ const experimentForm = {
         // ORIGINALE RENDER LOGIK (ab hier ist alles original)
         const container = document.getElementById('experimentFields');
         container.innerHTML = '';
+
+        const scanProjBtn = document.getElementById('scanProjectForFieldsBtn');
+        if (scanProjBtn) {
+            const isLoadedProj = Boolean(window.templateManager?.currentTemplate?.isLoadedProject);
+            scanProjBtn.style.display = isLoadedProj ? 'none' : 'inline-flex';
+        }
 
         // Load saved paths (template projectDefaults layered with personal per-UUID defaults)
         const currentUuid = templateManager.currentTemplate?.uuid || null;
@@ -477,7 +488,7 @@ const experimentForm = {
 
         const safeFieldNameJs = String(fieldName).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const safeFieldIdJs = String(safeFieldId).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        const scanBtnHtml = (scanMode) => `<button type="button" class="mf-field-scan-btn" title="QR-/Barcode oder DataMatrix per Kamera scannen (Handscanner funktioniert direkt im Feld)" onclick="experimentForm.scanCodeForField('${safeFieldIdJs}', '${safeFieldNameJs}', '${scanMode}')" style="background:rgba(139,92,246,0.16);border:1px solid rgba(139,92,246,0.38);color:#c4b5fd;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.2;cursor:pointer;white-space:nowrap;flex-shrink:0;">📷</button>`;
+        const scanBtnHtml = (scanMode) => `<button type="button" class="mf-field-scan-btn" title="Scan QR/Barcode or DataMatrix with camera (handheld scanners work directly in the text field)" onclick="experimentForm.scanCodeForField('${safeFieldIdJs}', '${safeFieldNameJs}', '${scanMode}')" style="background:rgba(139,92,246,0.16);border:1px solid rgba(139,92,246,0.38);color:#c4b5fd;border-radius:6px;padding:4px 8px;font-size:12px;line-height:1.2;cursor:pointer;white-space:nowrap;flex-shrink:0;">📷</button>`;
 
         let inputHtml = '';
         switch (fieldInfo.type) {
@@ -1081,7 +1092,7 @@ const experimentForm = {
 
     scanCodeForField(fieldId, fieldName, mode) {
         if (!window.codeScannerModal || typeof window.codeScannerModal.open !== 'function') {
-            alert('Code-Scanner ist nicht verfügbar.');
+            alert('Code scanner is not available.');
             return;
         }
         const fieldLabel = fieldName ? String(fieldName).replace(/_/g, ' ') : '';
@@ -1093,7 +1104,7 @@ const experimentForm = {
 
                 if (mode === 'derived_from' || mode === 'related_to' || mode === 'tags') {
                     if ((mode === 'derived_from' || mode === 'related_to') && window.metafoldTemplateUuid?.parseTemplateCode?.(trimmed)?.format === 'uri') {
-                        alert('Dieser Code ist ein Template-Code (metafold:tpl:...), kein Projekt-/Proben-Code.');
+                        alert('This code is a Template code (metafold:tpl:...), not a Project or Sample code.');
                         return;
                     }
                     this.addTagToField(fieldId, fieldName, trimmed);
@@ -1107,7 +1118,7 @@ const experimentForm = {
                     const normalized = trimmed.replace(',', '.');
                     const num = Number(normalized);
                     if (isNaN(num)) {
-                        alert(`Gescannter Code "${trimmed}" ist keine gültige Zahl für "${fieldLabel}".`);
+                        alert(`Scanned code "${trimmed}" is not a valid number for "${fieldLabel}".`);
                         return;
                     }
                     el.value = normalized;
@@ -2064,11 +2075,15 @@ const experimentForm = {
             if (!input) continue;
 
             if (input.classList.contains('multicheckbox-group')) {
-                const arr = Array.isArray(val) ? val : [val];
+                const strArr = (Array.isArray(val) ? val : [val]).map(String);
                 input.querySelectorAll('.mc-item').forEach(cb => {
-                    cb.checked = arr.map(String).includes(String(cb.value));
+                    const optVal = cb.getAttribute('data-option') ?? cb.value;
+                    const isSel = strArr.includes(String(optVal));
+                    cb.checked = isSel;
+                    const pill = cb.closest('.multicheckbox-pill');
+                    if (pill) pill.classList.toggle('selected', isSel);
                 });
-                this.saveFieldValue(fieldName, arr);
+                this.saveFieldValue(fieldName, Array.isArray(val) ? val : strArr);
             } else if (input.classList.contains('tags-form-container')) {
                 // Clear existing pills
                 const pillsRow = input.querySelector('.tags-pills-row');
@@ -2155,6 +2170,9 @@ const experimentForm = {
         if (placeholderEl) placeholderEl.style.display = 'none';
         if (detailsEl) detailsEl.style.display = 'block';
         if (formDiv) formDiv.style.display = 'block';
+
+        const scanProjBtn = document.getElementById('scanProjectForFieldsBtn');
+        if (scanProjBtn) scanProjBtn.style.display = 'none';
 
         // Set input fields
         const projectNameInput = document.getElementById('projectName');

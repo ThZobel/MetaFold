@@ -45,6 +45,14 @@
                 <small>When disabled, the app runs in simple mode without user selection at startup.</small>
             </div>
 
+            <div class="form-group">
+                <label style="display: flex; align-items: center; gap: 8px;">
+                    <input type="checkbox" id="globalHidScannerEnabled" checked onchange="updateGlobalHidScannerSetting()">
+                    <span>Enable background handheld / HID barcode scanning</span>
+                </label>
+                <small>Automatically detects rapid barcode scanner input (<code>metafold:tpl:...</code> / <code>metafold:proj:...</code>) whenever no text field is focused.</small>
+            </div>
+
             <!-- =================== TEMPLATE REPOSITORIES SETTINGS UI =================== -->
             <div class="settings-section" id="templateRepositoriesSettings" style="margin-top: 26px;">
                 <h3

@@ -211,6 +211,77 @@ const projectManager = {
         }
     },
 
+    // "Tag an ordinary folder" context (set when the user drops/chooses a folder that is not yet a MetaFold project).
+    // The folder becomes the target directory; metadata files are written next to its content (no new subfolder).
+    folderContext: null,
+
+    setFolderContext({ dir, name }) {
+        if (!dir) return;
+        if (this.extendContext && this.extendContext.active) {
+            this.clearExtendContext(false);
+        }
+        this.clearFolderContext(false);
+        this.folderContext = { active: true, dir, name: name || '', appliedSkipFolder: false };
+        this.applyFolderContextToForm();
+        window.dispatchEvent(new CustomEvent('folderContextChanged', { detail: { folder: this.folderContext } }));
+    },
+
+    applyFolderContextToForm() {
+        const ctx = this.folderContext;
+        if (!ctx || !ctx.active) return;
+
+        const tpl = window.templateManager?.currentTemplate;
+        if (!tpl || tpl.isLoadedProject) return;
+        // Multi-folder templates pick their own targets
+        if (tpl.options?.multipleFolders) return;
+
+        const targetPathEl = document.getElementById('targetPath');
+        const nameEl = document.getElementById('projectName');
+        const onlyInt = document.getElementById('onlyIntegrations');
+        const writeFilesOnly = Boolean(tpl.options?.writeFilesOnly);
+
+        if (targetPathEl) {
+            targetPathEl.value = ctx.dir;
+            targetPathEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        if (!writeFilesOnly && onlyInt) {
+            if (!onlyInt.checked) {
+                onlyInt.checked = true;
+                ctx.appliedSkipFolder = true;
+            }
+            this.toggleIntegrationsOnlyMode();
+            if (nameEl && ctx.name) {
+                nameEl.value = ctx.name;
+                nameEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
+        this.updatePathPreview();
+    },
+
+    clearFolderContext(notify = true) {
+        const ctx = this.folderContext;
+        this.folderContext = null;
+        if (!ctx) return;
+
+        const onlyInt = document.getElementById('onlyIntegrations');
+        if (ctx.appliedSkipFolder && onlyInt && onlyInt.checked) {
+            onlyInt.checked = false;
+            this.toggleIntegrationsOnlyMode();
+        }
+
+        const targetPathEl = document.getElementById('targetPath');
+        const nameEl = document.getElementById('projectName');
+        if (targetPathEl && targetPathEl.value === ctx.dir) targetPathEl.value = '';
+        if (nameEl && ctx.name && nameEl.value === ctx.name) nameEl.value = '';
+        this.updatePathPreview();
+
+        if (notify) {
+            window.dispatchEvent(new CustomEvent('folderContextChanged', { detail: { folder: null } }));
+        }
+    },
+
     /**
      * Reuse the standard Project Configuration block for Extend Project Mode:
      * lock target path/name, prefill matching template fields, and update header/footer.
