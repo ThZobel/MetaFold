@@ -83,7 +83,17 @@ const settingsManager = {
         'plugins.bioformats_path': '',
         // =================== RO-CRATE & FAIR STANDARDS ===================
         'rocrate.default_license': 'https://creativecommons.org/licenses/by/4.0/',
-        'rocrate.generate_preview': true
+        'rocrate.generate_preview': true,
+        // =================== DIRECT ZPL LABEL PRINTER ===================
+        'printer.enabled': false,
+        'printer.connection_type': 'usb',
+        'printer.printer_name': '',
+        'printer.host': '',
+        'printer.port': 9100,
+        'printer.default_format': 'datamatrix',
+        'printer.default_preset': '51x32',
+        'printer.default_dpi': 203,
+        'printer.include_label': true
     },
 
     // 🔐 NEW: Temporary in-memory password cache (NEVER stored in localStorage!)

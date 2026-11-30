@@ -703,12 +703,14 @@ const templateModal = {
         let existingIntegrations = null;
         let existingProjectDefaults = null;
         let existingUuid = null;
+        let existingMetadataFields = null;
         if (this.editingIndex >= 0 && window.templateManager && window.templateManager.templates) {
             const existingTemplate = window.templateManager.templates[this.editingIndex];
             if (existingTemplate) {
                 existingIntegrations = existingTemplate.integrations;
                 existingProjectDefaults = existingTemplate.projectDefaults;
                 existingUuid = existingTemplate.uuid || null;
+                existingMetadataFields = existingTemplate.metadata?.fields || existingTemplate.metadata || null;
             }
         } else if (window.templateManager && window.templateManager.currentTemplate) {
             existingIntegrations = window.templateManager.currentTemplate.integrations;
@@ -743,6 +745,20 @@ const templateModal = {
         if (type === 'experiment' && window.metadataEditor && window.metadataEditor.collectMetadata) {
             const metadata = window.metadataEditor.collectMetadata();
             if (metadata && Object.keys(metadata).length > 0) {
+                // Preserve previously saved per-field defaultValue when editing an existing template
+                if (existingMetadataFields && metadata.fields) {
+                    for (const [fieldKey, fieldDef] of Object.entries(metadata.fields)) {
+                        const prevField = existingMetadataFields[fieldKey];
+                        if (
+                            prevField &&
+                            prevField.defaultValue !== undefined &&
+                            fieldDef.defaultValue === undefined &&
+                            prevField.type === fieldDef.type
+                        ) {
+                            fieldDef.defaultValue = prevField.defaultValue;
+                        }
+                    }
+                }
                 template.metadata = metadata;
                 console.log('Metadata collected:', metadata);
             }

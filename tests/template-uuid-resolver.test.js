@@ -419,11 +419,50 @@ test('templateDefaultsStore saves and restores personal defaults by UUID via IPC
     assert.equal(templateDefaultsStore.hasDefaults(uid), false);
 });
 
-test('templateQrModal generates valid Zebra ZPL II for 60mm @ 203 dpi (QR & DataMatrix, UTF-8 + escaping)', () => {
+test('templateQrModal generates valid Zebra ZPL II for 51x32 and 60mm @ 203/300 dpi (QR & DataMatrix, UTF-8 + escaping)', () => {
+    // Exact reference layout for 51x32 mm (2" x 1.25", 406x254 dots @ 203 dpi) DataMatrix project label
+    const projUuid = 'fccd262c-34ef-4193-9acb-10f54724a9da';
+    const refZpl = templateQrModal.generateZpl({
+        uri: `metafold:proj:${projUuid}`,
+        uuid: projUuid,
+        name: 'test_8',
+        format: 'datamatrix',
+        includeLabel: true,
+        preset: '51x32',
+        dpi: 203
+    });
+    const expectedRefZpl = [
+        '^XA',
+        '^CI28',
+        '^PW406',
+        '^LL254',
+        '^LH0,0',
+        '',
+        '^FO20,15',
+        '^BXN,5,200',
+        `^FDmetafold:proj:${projUuid}^FS`,
+        '',
+        '^FO20,165',
+        '^A0N,17,17',
+        '^FH\\^FDMetaFold-ID:^FS',
+        '',
+        '^FO20,187',
+        '^A0N,21,21',
+        '^FH\\^FDfccd262c^FS',
+        '',
+        '^FO220,45',
+        '^A0N,30,30',
+        '^FB180,2,4,L',
+        '^FH\\^FDtest_8^FS',
+        '',
+        '^XZ'
+    ].join('\n');
+    assert.equal(refZpl, expectedRefZpl);
+
     const uid = '550e8400-e29b-41d4-a716-446655440000';
     const uri = `metafold:tpl:${uid}`;
 
-    // Default 60x30 mm @ 203 dpi (8 dots/mm -> 480x240)
+    // 60x30 mm @ 203 dpi (8 dots/mm -> 480x240)
     const qrZpl = templateQrModal.generateZpl({
         uri,
         uuid: uid,
@@ -441,7 +480,8 @@ test('templateQrModal generates valid Zebra ZPL II for 60mm @ 203 dpi (QR & Data
     assert.ok(qrZpl.includes(`^FDMA,${uri}^FS`));
     assert.ok(qrZpl.includes('^BQN,2,'));
     assert.ok(qrZpl.includes('Confocal \\5ETest\\7E\\5CMünchen'));
-    assert.ok(qrZpl.includes('MetaFold · 550e8400'));
+    assert.ok(qrZpl.includes('^FH\\^FDMetaFold-ID:^FS'));
+    assert.ok(qrZpl.includes('^FH\\^FD550e8400^FS'));
     assert.ok(qrZpl.trimEnd().endsWith('^XZ'));
 
     // DataMatrix mode @ 203 dpi
@@ -454,8 +494,8 @@ test('templateQrModal generates valid Zebra ZPL II for 60mm @ 203 dpi (QR & Data
         preset: '60x30',
         dpi: 203
     });
-    assert.ok(dmZpl.includes(',200^FD' + uri + '^FS'));
     assert.ok(dmZpl.includes('^BXN,'));
+    assert.ok(dmZpl.includes(`\n^FD${uri}^FS`));
 
     // includeLabel: false omits text fields and centers code
     const codeOnlyZpl = templateQrModal.generateZpl({
@@ -482,6 +522,37 @@ test('templateQrModal generates valid Zebra ZPL II for 60mm @ 203 dpi (QR & Data
     });
     assert.ok(dpi300Zpl.includes('^PW720'));
     assert.ok(dpi300Zpl.includes('^LL360'));
+
+    // Long multi-line template name expands ^FB maxLines so ZPL never overprints the last line
+    const longNameZpl = templateQrModal.generateZpl({
+        uri: `metafold:tpl:${uid}`,
+        uuid: uid,
+        name: 'Zeiss Lsm980 Rdm4mic Import Test',
+        format: 'datamatrix',
+        includeLabel: true,
+        preset: '51x32',
+        dpi: 203
+    });
+    const fbMatch = longNameZpl.match(/\^FB(\d+),(\d+),(\d+),L/);
+    assert.ok(fbMatch, 'long name ZPL must include ^FB field block');
+    assert.ok(Number(fbMatch[2]) >= 4, `expected >= 4 allowed lines for long name, got ${fbMatch[2]}`);
+    assert.ok(longNameZpl.includes('^FH\\^FDZeiss Lsm980 Rdm4mic Import Test^FS'));
+
+    // Extremely long name scales font down and truncates with ellipsis rather than overprinting
+    const hugeName = 'Very Long Confocal Microscopy Experiment Template Name With Many Extra Words That Cannot Possibly Fit On A Single Small Thermal Label Without Overflowing Even At Minimum Readable Size';
+    const hugeNameZpl = templateQrModal.generateZpl({
+        uri: `metafold:tpl:${uid}`,
+        uuid: uid,
+        name: hugeName,
+        format: 'datamatrix',
+        includeLabel: true,
+        preset: '51x32',
+        dpi: 203
+    });
+    const hugeFontMatch = hugeNameZpl.match(/\^FO220,\d+\n\^A0N,(\d+),(\d+)\n\^FB180,(\d+),(\d+),L\n\^FH\\\^FD(.+)\^FS/);
+    assert.ok(hugeFontMatch, 'huge name ZPL must render fitted text block');
+    assert.ok(Number(hugeFontMatch[1]) < 30, 'huge name should shrink font size below 30 dots');
+    assert.ok(hugeFontMatch[5].endsWith('...'), 'huge name should truncate cleanly with ellipsis');
 });
 
 test('templateUuid project helpers parse metafold:proj URIs and stay disjoint from template URIs', () => {
@@ -573,11 +644,12 @@ test('templateQrModal openForProject configures project ZPL/QR mode and handles 
     const qrZpl = templateQrModal.generateZpl({ format: 'qr', preset: '60x30', dpi: 203 });
     assert.ok(qrZpl.includes(`^FDMA,metafold:proj:${pid}^FS`));
     assert.ok(qrZpl.includes('2026-11-20_HeLa_Control'));
-    assert.ok(qrZpl.includes('MetaFold · 990e8400'));
+    assert.ok(qrZpl.includes('^FH\\^FDMetaFold-ID:^FS'));
+    assert.ok(qrZpl.includes('^FH\\^FD990e8400^FS'));
 
     const dmZpl = templateQrModal.generateZpl({ format: 'datamatrix', preset: '60x30', dpi: 203 });
-    assert.ok(dmZpl.includes(`^BXN,`));
-    assert.ok(dmZpl.includes(`,200^FDmetafold:proj:${pid}^FS`));
+    assert.ok(dmZpl.includes('^BXN,'));
+    assert.ok(dmZpl.includes(`\n^FDmetafold:proj:${pid}^FS`));
 
     // Missing/invalid UUID triggers showError without throwing
     templateQrModal.openForProject({ name: 'Legacy No UUID' });

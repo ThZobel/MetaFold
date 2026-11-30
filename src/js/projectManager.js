@@ -605,15 +605,6 @@ const projectManager = {
                 preview.style.color = '';
             }
         }
-
-        // Auto-save project defaults to the current template if active
-        if (window.templateManager && typeof window.templateManager.saveCurrentTemplateWithElabFTWCategory === 'function') {
-            // Debounce to prevent too many saves while typing
-            clearTimeout(window._projectDefaultsSaveTimeout);
-            window._projectDefaultsSaveTimeout = setTimeout(() => {
-                window.templateManager.saveCurrentTemplateWithElabFTWCategory();
-            }, 800);
-        }
     },
 
     // Toggle Skip Folder Creation mode (creates JSON & HTML directly in Base Directory without a subfolder)

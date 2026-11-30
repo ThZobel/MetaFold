@@ -808,6 +808,11 @@ window.loadSettingsIntoModal = async function () {
             await pluginsSettingsInit();
         }
 
+        // Initialize label printer settings tab UI
+        if (typeof labelPrinterSettingsInit === 'function') {
+            await labelPrinterSettingsInit();
+        }
+
         console.log('✅ All settings loaded into modal successfully');
 
     } catch (error) {
@@ -1079,6 +1084,288 @@ window.updateShowTipsSetting = async function () {
         await window.settingsManager.set('general.show_tips', enabled);
     } catch (error) {
         console.error('Error updating show tips:', error);
+    }
+};
+
+// =================== DIRECT ZPL LABEL PRINTER SETTINGS ===================
+
+function _showLabelPrinterStatus(message, type = 'info') {
+    const el = document.getElementById('printerConnectionStatus');
+    if (!el) return;
+    el.style.display = 'block';
+    el.textContent = message;
+    if (type === 'success') {
+        el.style.background = 'rgba(16, 185, 129, 0.14)';
+        el.style.border = '1px solid rgba(16, 185, 129, 0.45)';
+        el.style.color = '#6ee7b7';
+    } else if (type === 'error') {
+        el.style.background = 'rgba(239, 68, 68, 0.14)';
+        el.style.border = '1px solid rgba(239, 68, 68, 0.45)';
+        el.style.color = '#fca5a5';
+    } else {
+        el.style.background = 'rgba(59, 130, 246, 0.14)';
+        el.style.border = '1px solid rgba(59, 130, 246, 0.4)';
+        el.style.color = '#93c5fd';
+    }
+}
+
+window._syncLabelPrinterConnectionUI = function (connectionType) {
+    const usbGroup = document.getElementById('printerUsbGroup');
+    const netGroup = document.getElementById('printerNetworkGroup');
+    const isNet = connectionType === 'network';
+    if (usbGroup) usbGroup.style.display = isNet ? 'none' : 'block';
+    if (netGroup) netGroup.style.display = isNet ? 'block' : 'none';
+};
+
+window.refreshSystemPrinters = async function (showFeedback = false) {
+    const select = document.getElementById('printerNameSelect');
+    if (!select) return [];
+
+    const savedName = (await window.settingsManager?.get('printer.printer_name')) || select.value || '';
+
+    if (!window.electronAPI || typeof window.electronAPI.listSystemPrinters !== 'function') {
+        if (showFeedback) _showLabelPrinterStatus('System printer discovery requires the MetaFold desktop app.', 'error');
+        return [];
+    }
+
+    try {
+        if (showFeedback) _showLabelPrinterStatus('Refreshing installed system printers...', 'info');
+        const res = await window.electronAPI.listSystemPrinters();
+        const printers = (res && res.success && Array.isArray(res.printers)) ? res.printers : [];
+
+        select.innerHTML = '';
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = printers.length > 0 ? '-- Select installed printer --' : '-- No installed printers found --';
+        select.appendChild(placeholder);
+
+        let matchedSaved = false;
+        printers.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.name;
+            const suffix = [p.isLabelPrinter ? 'ZPL/Label' : '', p.portName || ''].filter(Boolean).join(' · ');
+            opt.textContent = suffix ? `${p.displayName || p.name} (${suffix})` : (p.displayName || p.name);
+            if (savedName && p.name.toLowerCase() === savedName.toLowerCase()) {
+                opt.selected = true;
+                matchedSaved = true;
+            }
+            select.appendChild(opt);
+        });
+
+        // Preserve saved printer name even if currently disconnected
+        if (savedName && !matchedSaved) {
+            const opt = document.createElement('option');
+            opt.value = savedName;
+            opt.textContent = `${savedName} (saved — currently not detected)`;
+            opt.selected = true;
+            select.appendChild(opt);
+        } else if (!savedName && printers.length > 0 && printers[0].isLabelPrinter) {
+            // Auto-select first detected label/Zebra printer if user hasn't picked one yet
+            select.value = printers[0].name;
+            await window.settingsManager?.set('printer.printer_name', printers[0].name);
+        }
+
+        if (showFeedback) {
+            _showLabelPrinterStatus(
+                printers.length > 0
+                    ? `Found ${printers.length} installed printer(s).`
+                    : 'No installed printers found on this system.',
+                printers.length > 0 ? 'success' : 'error'
+            );
+        }
+        return printers;
+    } catch (error) {
+        console.error('❌ Error refreshing system printers:', error);
+        if (showFeedback) _showLabelPrinterStatus(`Failed to list printers: ${error.message}`, 'error');
+        return [];
+    }
+};
+
+window.labelPrinterSettingsInit = async function () {
+    const sm = window.settingsManager;
+    if (!sm) return;
+
+    const enabled = (await sm.get('printer.enabled')) === true;
+    const connectionType = (await sm.get('printer.connection_type')) || 'usb';
+    const host = (await sm.get('printer.host')) || '';
+    const port = (await sm.get('printer.port')) || 9100;
+    const defaultFormat = (await sm.get('printer.default_format')) || 'datamatrix';
+    const defaultPreset = (await sm.get('printer.default_preset')) || '51x32';
+    const defaultDpi = String((await sm.get('printer.default_dpi')) || 203);
+    const includeLabel = (await sm.get('printer.include_label')) !== false;
+
+    const enabledEl = document.getElementById('printerEnabled');
+    const configEl = document.getElementById('printerConfig');
+    const connEl = document.getElementById('printerConnectionType');
+    const hostEl = document.getElementById('printerHost');
+    const portEl = document.getElementById('printerPort');
+    const formatEl = document.getElementById('printerDefaultFormat');
+    const presetEl = document.getElementById('printerDefaultPreset');
+    const dpiEl = document.getElementById('printerDefaultDpi');
+    const includeLabelEl = document.getElementById('printerIncludeLabel');
+    const statusEl = document.getElementById('printerConnectionStatus');
+
+    if (enabledEl) enabledEl.checked = enabled;
+    if (configEl) configEl.style.display = enabled ? 'block' : 'none';
+    if (connEl) connEl.value = connectionType;
+    if (hostEl) hostEl.value = host;
+    if (portEl) portEl.value = port;
+    if (formatEl) formatEl.value = defaultFormat;
+    if (presetEl) presetEl.value = defaultPreset;
+    if (dpiEl) dpiEl.value = defaultDpi;
+    if (includeLabelEl) includeLabelEl.checked = includeLabel;
+    if (statusEl) statusEl.style.display = 'none';
+
+    window._syncLabelPrinterConnectionUI(connectionType);
+
+    if (enabled || connectionType === 'usb') {
+        await window.refreshSystemPrinters(false);
+    }
+};
+
+window.updateLabelPrinterSetting = async function () {
+    try {
+        const enabled = Boolean(document.getElementById('printerEnabled')?.checked);
+        await window.settingsManager?.set('printer.enabled', enabled);
+        const configEl = document.getElementById('printerConfig');
+        if (configEl) configEl.style.display = enabled ? 'block' : 'none';
+        if (enabled) {
+            await window.refreshSystemPrinters(false);
+        }
+    } catch (error) {
+        console.error('❌ Error updating label printer enabled setting:', error);
+    }
+};
+
+window.updateLabelPrinterConnectionType = async function () {
+    try {
+        const connectionType = document.getElementById('printerConnectionType')?.value || 'usb';
+        await window.settingsManager?.set('printer.connection_type', connectionType);
+        window._syncLabelPrinterConnectionUI(connectionType);
+        if (connectionType === 'usb') {
+            await window.refreshSystemPrinters(false);
+        }
+    } catch (error) {
+        console.error('❌ Error updating label printer connection type:', error);
+    }
+};
+
+window.updateLabelPrinterName = async function () {
+    try {
+        const name = document.getElementById('printerNameSelect')?.value || '';
+        await window.settingsManager?.set('printer.printer_name', name);
+    } catch (error) {
+        console.error('❌ Error updating label printer name:', error);
+    }
+};
+
+window.updateLabelPrinterNetwork = async function () {
+    try {
+        const host = (document.getElementById('printerHost')?.value || '').trim();
+        const rawPort = parseInt(document.getElementById('printerPort')?.value, 10);
+        const port = Number.isFinite(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 9100;
+        const portEl = document.getElementById('printerPort');
+        if (portEl) portEl.value = port;
+        await window.settingsManager?.set('printer.host', host);
+        await window.settingsManager?.set('printer.port', port);
+    } catch (error) {
+        console.error('❌ Error updating label printer network settings:', error);
+    }
+};
+
+window.updateLabelPrinterDefaults = async function () {
+    try {
+        const format = document.getElementById('printerDefaultFormat')?.value || 'datamatrix';
+        const preset = document.getElementById('printerDefaultPreset')?.value || '51x32';
+        const dpi = Number(document.getElementById('printerDefaultDpi')?.value) === 300 ? 300 : 203;
+        const includeLabel = document.getElementById('printerIncludeLabel')?.checked !== false;
+
+        await window.settingsManager?.set('printer.default_format', format);
+        await window.settingsManager?.set('printer.default_preset', preset);
+        await window.settingsManager?.set('printer.default_dpi', dpi);
+        await window.settingsManager?.set('printer.include_label', includeLabel);
+
+        // Keep templateQrModal preferences aligned with Settings defaults
+        if (window.templateQrModal) {
+            window.templateQrModal._format = format === 'qr' ? 'qr' : 'datamatrix';
+            window.templateQrModal.setZplPreset?.(preset);
+            window.templateQrModal.setZplDpi?.(dpi);
+            window.templateQrModal._includeLabel = includeLabel;
+        }
+    } catch (error) {
+        console.error('❌ Error updating label printer defaults:', error);
+    }
+};
+
+window._collectLabelPrinterConfigFromUI = function () {
+    return {
+        connectionType: document.getElementById('printerConnectionType')?.value || 'usb',
+        printerName: document.getElementById('printerNameSelect')?.value || '',
+        host: (document.getElementById('printerHost')?.value || '').trim(),
+        port: parseInt(document.getElementById('printerPort')?.value, 10) || 9100
+    };
+};
+
+window.testLabelPrinterConnection = async function () {
+    if (!window.electronAPI || typeof window.electronAPI.testLabelPrinter !== 'function') {
+        _showLabelPrinterStatus('Direct printing requires the MetaFold desktop app.', 'error');
+        return;
+    }
+    const config = window._collectLabelPrinterConfigFromUI();
+    _showLabelPrinterStatus('Testing printer connection...', 'info');
+    try {
+        const res = await window.electronAPI.testLabelPrinter(config);
+        if (res && res.success) {
+            _showLabelPrinterStatus(`✅ ${res.message || 'Printer is ready.'}`, 'success');
+        } else {
+            _showLabelPrinterStatus(`❌ ${res?.error || 'Printer test failed.'}`, 'error');
+        }
+    } catch (error) {
+        _showLabelPrinterStatus(`❌ ${error.message}`, 'error');
+    }
+};
+
+window.printTestZplLabel = async function () {
+    if (!window.electronAPI || typeof window.electronAPI.printZplLabel !== 'function') {
+        _showLabelPrinterStatus('Direct printing requires the MetaFold desktop app.', 'error');
+        return;
+    }
+    if (!window.templateQrModal || typeof window.templateQrModal.generateZpl !== 'function') {
+        _showLabelPrinterStatus('ZPL generator is not available.', 'error');
+        return;
+    }
+
+    const config = window._collectLabelPrinterConfigFromUI();
+    const format = document.getElementById('printerDefaultFormat')?.value || 'datamatrix';
+    const preset = document.getElementById('printerDefaultPreset')?.value || '51x32';
+    const dpi = Number(document.getElementById('printerDefaultDpi')?.value) === 300 ? 300 : 203;
+    const includeLabel = document.getElementById('printerIncludeLabel')?.checked !== false;
+
+    const testUuid = '00000000-0000-4000-8000-000000000001';
+    const zpl = window.templateQrModal.generateZpl({
+        uri: `metafold:tpl:${testUuid}`,
+        uuid: testUuid,
+        name: 'MetaFold Test Label',
+        format,
+        preset,
+        dpi,
+        includeLabel
+    });
+
+    _showLabelPrinterStatus('Sending test label to printer...', 'info');
+    try {
+        const res = await window.electronAPI.printZplLabel({
+            ...config,
+            zpl,
+            documentName: 'MetaFold Test Label'
+        });
+        if (res && res.success) {
+            _showLabelPrinterStatus(`✅ ${res.message || 'Test label sent to printer!'} (${res.bytesWritten || zpl.length} bytes)`, 'success');
+        } else {
+            _showLabelPrinterStatus(`❌ ${res?.error || 'Failed to print test label.'}`, 'error');
+        }
+    } catch (error) {
+        _showLabelPrinterStatus(`❌ ${error.message}`, 'error');
     }
 };
 

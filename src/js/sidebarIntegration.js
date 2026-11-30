@@ -345,50 +345,18 @@ function showToast(message) {
 }
 
 // elabFTW Category Helpers
-let elabFTWCategoryDebounceTimer;
-
+// Note: Template changes are persisted explicitly via "Save Template & Paths"
+// (no automatic saving to template files while filling out the form).
 window.saveElabFTWCategoryToTemplate = function () {
-    const categoryIdInput = document.getElementById('elabftwProjectCategory');
-    if (!categoryIdInput) return;
-
-    const categoryId = categoryIdInput.value.trim();
-
-    // Update current template in memory if available
-    if (window.templateManager && window.templateManager.currentTemplate) {
-        if (!window.templateManager.currentTemplate.elabftw) {
-            window.templateManager.currentTemplate.elabftw = {};
-        }
-        window.templateManager.currentTemplate.elabftw.categoryId = categoryId;
-        console.log('🧪 Saved elabFTW category to template state:', categoryId);
-    }
+    // Kept as a no-op hook for HTML event bindings; persisted on explicit "Save Template & Paths".
 };
 
 window.saveElabFTWFetchNextIdToTemplate = function () {
-    const fetchNextIdInput = document.getElementById('elabftwFetchNextId');
-    if (!fetchNextIdInput) return;
-
-    const fetchNextId = fetchNextIdInput.checked;
-
-    // Update current template in memory if available
-    if (window.templateManager && window.templateManager.currentTemplate) {
-        if (!window.templateManager.currentTemplate.elabftw) {
-            window.templateManager.currentTemplate.elabftw = {};
-        }
-        window.templateManager.currentTemplate.elabftw.fetchNextId = fetchNextId;
-        console.log('🧪 Saved elabFTW fetchNextId to template state:', fetchNextId);
-        
-        // Actually save to disk using the central save method
-        if (typeof window.templateManager.saveCurrentTemplateWithElabFTWCategory === 'function') {
-            window.templateManager.saveCurrentTemplateWithElabFTWCategory();
-        }
-    }
+    // Kept as a no-op hook for HTML event bindings; persisted on explicit "Save Template & Paths".
 };
 
 window.debounceElabFTWCategorySave = function () {
-    clearTimeout(elabFTWCategoryDebounceTimer);
-    elabFTWCategoryDebounceTimer = setTimeout(() => {
-        window.saveElabFTWCategoryToTemplate();
-    }, 500);
+    // Kept as a no-op hook for HTML event bindings; persisted on explicit "Save Template & Paths".
 };
 
 // Initialize when DOM is ready

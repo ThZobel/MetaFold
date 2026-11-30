@@ -139,6 +139,22 @@ const templateManager = {
             });
         });
 
+        // Keep active search results synchronized with the rebuilt index so selecting
+        // a template from search results after an edit/refresh never uses a stale copy.
+        if (this.searchState.isSearching && this.searchState.query) {
+            const queryLower = this.searchState.query.toLowerCase();
+            const refreshedResults = [];
+            for (const [, entry] of this.searchState.searchIndex.entries()) {
+                if (this.matchesSearchQuery(entry, queryLower)) {
+                    if (!this.searchState.showSharedTemplates && !entry.template.isOwn) {
+                        continue;
+                    }
+                    refreshedResults.push(entry.template);
+                }
+            }
+            this.searchState.results = refreshedResults;
+        }
+
         console.log(`✅ Search index built for ${allTemplates.length} templates across all categories`);
     },
 
@@ -1365,6 +1381,9 @@ const templateManager = {
         // Reset form completely
         if (window.experimentForm && window.experimentForm.resetFormForNewTemplate) {
             window.experimentForm.resetFormForNewTemplate();
+            if (window.experimentForm.filenameState) {
+                window.experimentForm.filenameState.isSwitchingTemplate = false;
+            }
         }
 
         const preview = document.getElementById('folderPreview');
@@ -1630,6 +1649,13 @@ const templateManager = {
             window.updateFooterVisibility();
         }
 
+        // For non-experiment templates (where experimentForm.render is not called),
+        // re-enable auto-save once programmatic field restoration has finished.
+        if (!(this.currentTemplate.type === 'experiment' && this.currentTemplate.metadata) &&
+            window.experimentForm && window.experimentForm.filenameState) {
+            window.experimentForm.filenameState.isSwitchingTemplate = false;
+        }
+
         console.log('✅ Template selected:', template.name);
     },
 
@@ -1744,20 +1770,28 @@ const templateManager = {
         const projectNameInput = document.getElementById('projectName');
 
         try {
-            // Find the template index
+            // Find the template index (prefer stable id/uuid over name + createdAt)
             const templateIndex = this.templates.findIndex(t =>
-                t.name === this.currentTemplate.name &&
-                t.createdBy === this.currentTemplate.createdBy &&
-                t.createdAt === this.currentTemplate.createdAt
+                (this.currentTemplate.id && t.id === this.currentTemplate.id) ||
+                (this.currentTemplate.uuid && t.uuid === this.currentTemplate.uuid) ||
+                (t.name === this.currentTemplate.name &&
+                 t.createdBy === this.currentTemplate.createdBy &&
+                 t.createdAt === this.currentTemplate.createdAt)
             );
 
             if (templateIndex < 0) {
                 throw new Error('Template not found for saving defaults');
             }
 
+            // Always base on the canonical template from this.templates so a stale reference
+            // can never clobber recent edits (such as folder structure or metadata changes).
+            const baseTemplate = this.templates[templateIndex];
+
             // Create updated template
             const updatedTemplate = {
-                ...this.currentTemplate,
+                ...baseTemplate,
+                integrations: baseTemplate.integrations ? JSON.parse(JSON.stringify(baseTemplate.integrations)) : {},
+                projectDefaults: baseTemplate.projectDefaults ? { ...baseTemplate.projectDefaults } : {},
                 updatedAt: new Date().toISOString()
             };
 
@@ -2676,6 +2710,8 @@ const templateManager = {
         // Remember current template for re-selection
         const currentTemplateName = this.currentTemplate?.name;
         const currentTemplateCreator = this.currentTemplate?.createdBy;
+        const currentTemplateId = this.currentTemplate?.id;
+        const currentTemplateUuid = this.currentTemplate?.uuid;
 
         try {
             // 1. Clear all caches
@@ -2691,33 +2727,40 @@ const templateManager = {
             // 3. Force update shared toggle visibility
             this.updateSharedToggleVisibility();
 
-            // 4. Rebuild search index with fresh data
+            // 4. Rebuild search index with fresh data (also updates active search results)
             this.buildSearchIndex();
 
             // 5. Re-render the list (will include group templates via getAllTemplates)
             this.renderList();
 
-            // 6. Try to re-select the previously selected template (FIXED: Better matching)
+            // 6. Try to re-select the previously selected template in the CURRENT filtered view
             if (currentTemplateName && currentTemplateCreator) {
-                const allTemplates = this.getAllTemplates();
+                const visibleTemplates = this.getFilteredTemplates();
 
-                // Try multiple strategies to find the template
+                // Try multiple strategies to find the template in the visible list
                 let templateIndex = -1;
 
-                // Strategy 1: Exact name and creator match
-                templateIndex = allTemplates.findIndex(t =>
-                    t.name === currentTemplateName && t.createdBy === currentTemplateCreator
-                );
-
-                // Strategy 2: If renamed, try with original name from memory
-                if (templateIndex < 0 && this.currentTemplate && this.currentTemplate.id) {
-                    templateIndex = allTemplates.findIndex(t => t.id === this.currentTemplate.id);
+                // Strategy 1: Exact UUID match (stable across renames)
+                if (currentTemplateUuid) {
+                    templateIndex = visibleTemplates.findIndex(t => t.uuid && t.uuid === currentTemplateUuid);
                 }
 
-                // Strategy 3: Fuzzy match by similar name (for renames)
+                // Strategy 2: Exact ID match (stable across renames)
+                if (templateIndex < 0 && currentTemplateId) {
+                    templateIndex = visibleTemplates.findIndex(t => t.id && t.id === currentTemplateId);
+                }
+
+                // Strategy 3: Exact name and creator match
+                if (templateIndex < 0) {
+                    templateIndex = visibleTemplates.findIndex(t =>
+                        t.name === currentTemplateName && t.createdBy === currentTemplateCreator
+                    );
+                }
+
+                // Strategy 4: Fuzzy match by similar name (for renames)
                 if (templateIndex < 0) {
                     const nameLower = currentTemplateName.toLowerCase();
-                    templateIndex = allTemplates.findIndex(t =>
+                    templateIndex = visibleTemplates.findIndex(t =>
                         t.createdBy === currentTemplateCreator &&
                         (t.name.toLowerCase().includes(nameLower.substring(0, 10)) ||
                             nameLower.includes(t.name.toLowerCase().substring(0, 10)))
@@ -2725,8 +2768,11 @@ const templateManager = {
                 }
 
                 if (templateIndex >= 0) {
-                    const foundTemplate = allTemplates[templateIndex];
+                    const foundTemplate = visibleTemplates[templateIndex];
                     console.log(`🎯 Re-selecting template: ${foundTemplate.name} (was: ${currentTemplateName})`);
+                    // Reset selectedIndex first so select() re-renders the updated template
+                    // instead of treating the same index as a toggle-deselect click.
+                    this.selectedIndex = -1;
                     this.select(templateIndex);
                 } else {
                     console.log(`⚠️ Could not re-select template "${currentTemplateName}" - not found`);

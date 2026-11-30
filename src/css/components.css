@@ -1022,6 +1022,38 @@ select:disabled {
     min-width: 82px;
 }
 
+.mf-qr-zpl-print-btn {
+    background: linear-gradient(135deg, #10b981, #059669) !important;
+    border-color: #059669 !important;
+    color: #ffffff !important;
+    font-weight: 600;
+}
+
+.mf-qr-zpl-status {
+    font-size: 0.76rem;
+    padding: 6px 9px;
+    border-radius: 6px;
+    line-height: 1.35;
+}
+
+.mf-qr-zpl-status-info {
+    background: rgba(59, 130, 246, 0.14);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: #93c5fd;
+}
+
+.mf-qr-zpl-status-success {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    color: #6ee7b7;
+}
+
+.mf-qr-zpl-status-error {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+}
+
 .mf-qr-modal-footer {
     display: flex;
     gap: 8px;

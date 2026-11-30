@@ -16,10 +16,51 @@
     const ZPL_STORAGE_PRESET_KEY = 'metafold_zpl_label_preset';
     const ZPL_STORAGE_DPI_KEY = 'metafold_zpl_dpi';
     const ZPL_PRESETS = Object.freeze({
-        '60x30': { label: '60 × 30 mm', widthMm: 60, heightMm: 30 },
-        '60x25': { label: '60 × 25 mm', widthMm: 60, heightMm: 25 },
-        '60x40': { label: '60 × 40 mm', widthMm: 60, heightMm: 40 },
-        '25x13': { label: '25 × 13 mm (Mini)', widthMm: 25, heightMm: 13 }
+        '51x32': {
+            label: '51 × 32 mm (2" × 1.25")',
+            widthMm: 50.8,
+            heightMm: 31.75,
+            widthDots203: 406,
+            heightDots203: 254,
+            widthDots300: 600,
+            heightDots300: 375
+        },
+        '60x30': {
+            label: '60 × 30 mm',
+            widthMm: 60,
+            heightMm: 30,
+            widthDots203: 480,
+            heightDots203: 240,
+            widthDots300: 720,
+            heightDots300: 360
+        },
+        '60x25': {
+            label: '60 × 25 mm',
+            widthMm: 60,
+            heightMm: 25,
+            widthDots203: 480,
+            heightDots203: 200,
+            widthDots300: 720,
+            heightDots300: 300
+        },
+        '60x40': {
+            label: '60 × 40 mm',
+            widthMm: 60,
+            heightMm: 40,
+            widthDots203: 480,
+            heightDots203: 320,
+            widthDots300: 720,
+            heightDots300: 480
+        },
+        '25x13': {
+            label: '25 × 13 mm (Mini)',
+            widthMm: 25,
+            heightMm: 13,
+            widthDots203: 200,
+            heightDots203: 104,
+            widthDots300: 300,
+            heightDots300: 156
+        }
     });
 
     const templateQrModal = {
@@ -31,7 +72,7 @@
         _currentUri: '',
         _format: 'qr', // 'qr' | 'datamatrix'
         _includeLabel: true,
-        _zplPreset: '60x30',
+        _zplPreset: '51x32',
         _zplDpi: 203,
         _escHandler: null,
 
@@ -193,6 +234,7 @@
             this._currentUuid = uuid;
             this._currentUri = helper.formatTemplateUri(uuid);
             this._restoreZplPreferences();
+            this._applyPrinterSettingsDefaults();
             this._isOpen = true;
             this._renderModal();
             this._refreshPreview();
@@ -226,10 +268,125 @@
             this._currentUuid = uuid;
             this._currentUri = helper.formatProjectUri(uuid);
             this._restoreZplPreferences();
+            this._applyPrinterSettingsDefaults();
             this._isOpen = true;
             if (typeof document !== 'undefined') {
                 this._renderModal();
                 this._refreshPreview();
+            }
+        },
+
+        _getDirectPrintConfig() {
+            const sm = (typeof window !== 'undefined' && window.settingsManager) ? window.settingsManager : null;
+            const read = (key, fallback) => {
+                if (sm && sm.settings && Object.prototype.hasOwnProperty.call(sm.settings, key) && sm.settings[key] !== undefined) {
+                    return sm.settings[key];
+                }
+                if (sm && sm.defaultSettings && Object.prototype.hasOwnProperty.call(sm.defaultSettings, key)) {
+                    return sm.defaultSettings[key];
+                }
+                return fallback;
+            };
+
+            const enabled = read('printer.enabled', false) === true;
+            const connectionType = read('printer.connection_type', 'usb') === 'network' ? 'network' : 'usb';
+            const printerName = String(read('printer.printer_name', '') || '').trim();
+            const host = String(read('printer.host', '') || '').trim();
+            const rawPort = parseInt(read('printer.port', 9100), 10);
+            const port = Number.isFinite(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : 9100;
+            const defaultFormat = read('printer.default_format', 'datamatrix') === 'qr' ? 'qr' : 'datamatrix';
+            const rawPreset = String(read('printer.default_preset', '51x32') || '51x32');
+            const defaultPreset = ZPL_PRESETS[rawPreset] ? rawPreset : '51x32';
+            const defaultDpi = Number(read('printer.default_dpi', 203)) === 300 ? 300 : 203;
+            const includeLabel = read('printer.include_label', true) !== false;
+
+            return {
+                enabled,
+                connectionType,
+                printerName,
+                host,
+                port,
+                defaultFormat,
+                defaultPreset,
+                defaultDpi,
+                includeLabel
+            };
+        },
+
+        _applyPrinterSettingsDefaults() {
+            const cfg = this._getDirectPrintConfig();
+            if (!cfg.enabled) return;
+            this._format = cfg.defaultFormat;
+            this._zplPreset = cfg.defaultPreset;
+            this._zplDpi = cfg.defaultDpi;
+            this._includeLabel = cfg.includeLabel;
+        },
+
+        async printZplDirect(btnEl = null) {
+            const statusEl = (typeof document !== 'undefined') ? document.getElementById('mfQrDirectPrintStatus') : null;
+            const setStatus = (msg, kind = 'info') => {
+                if (!statusEl) return;
+                statusEl.textContent = msg;
+                statusEl.className = `mf-qr-zpl-status mf-qr-zpl-status-${kind}`;
+                statusEl.style.display = 'block';
+            };
+
+            const cfg = this._getDirectPrintConfig();
+            if (!cfg.enabled) {
+                setStatus('Direct printing is disabled. Enable it in Settings → Label Printer.', 'error');
+                return { success: false, error: 'Direct printing is disabled.' };
+            }
+
+            if (typeof window === 'undefined' || !window.electronAPI || typeof window.electronAPI.printZplLabel !== 'function') {
+                setStatus('Direct printing requires the MetaFold desktop app.', 'error');
+                return { success: false, error: 'Direct printing API unavailable.' };
+            }
+
+            const zpl = this.generateZpl();
+            const docName = `MetaFold - ${this._getDisplayName()}`;
+            const prevText = btnEl ? btnEl.textContent : '';
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.textContent = '⏳ Printing...';
+            }
+            setStatus('Sending ZPL label to printer...', 'info');
+
+            try {
+                const res = await window.electronAPI.printZplLabel({
+                    connectionType: cfg.connectionType,
+                    printerName: cfg.printerName,
+                    host: cfg.host,
+                    port: cfg.port,
+                    zpl,
+                    documentName: docName
+                });
+
+                if (res && res.success) {
+                    if (btnEl) btnEl.textContent = '✅ Printed';
+                    setStatus(`✅ ${res.message || 'Label sent to printer!'}`, 'success');
+                    if (btnEl) {
+                        setTimeout(() => {
+                            btnEl.textContent = prevText || '🖨️ Print';
+                            btnEl.disabled = false;
+                        }, 1800);
+                    }
+                    return res;
+                }
+
+                const errMsg = res?.error || 'Direct print failed.';
+                if (btnEl) {
+                    btnEl.textContent = prevText || '🖨️ Print';
+                    btnEl.disabled = false;
+                }
+                setStatus(`❌ ${errMsg}`, 'error');
+                return { success: false, error: errMsg };
+            } catch (err) {
+                if (btnEl) {
+                    btnEl.textContent = prevText || '🖨️ Print';
+                    btnEl.disabled = false;
+                }
+                setStatus(`❌ ${err.message}`, 'error');
+                return { success: false, error: err.message };
             }
         },
 
@@ -283,6 +440,125 @@
                 .replace(/~/g, '\\7E');
         },
 
+        _estimateZplTextWidthDots(text, fontH) {
+            let units = 0;
+            for (const ch of String(text || '')) {
+                if ('ilI1|.,:;\'!` '.includes(ch)) {
+                    units += 0.30;
+                } else if ('MW@#%&'.includes(ch)) {
+                    units += 0.78;
+                } else if (ch >= 'A' && ch <= 'Z') {
+                    units += 0.60;
+                } else if (ch === '_' || ch === '-' || ch === '/') {
+                    units += 0.52;
+                } else {
+                    units += 0.50;
+                }
+            }
+            return units * fontH;
+        },
+
+        _estimateZplWrappedLines(text, fontH, maxWidthDots) {
+            const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+            if (!cleaned) return 1;
+            const safeWidth = Math.max(fontH, maxWidthDots);
+            const words = cleaned.split(' ');
+            let lines = 1;
+            let currentLineW = 0;
+            const spaceW = this._estimateZplTextWidthDots(' ', fontH);
+
+            for (const word of words) {
+                const wordW = this._estimateZplTextWidthDots(word, fontH);
+                if (currentLineW === 0) {
+                    if (wordW <= safeWidth) {
+                        currentLineW = wordW;
+                    } else {
+                        const tokenLines = Math.ceil(wordW / safeWidth);
+                        lines += tokenLines - 1;
+                        currentLineW = wordW - (tokenLines - 1) * safeWidth;
+                    }
+                } else if (currentLineW + spaceW + wordW <= safeWidth) {
+                    currentLineW += spaceW + wordW;
+                } else {
+                    lines += 1;
+                    if (wordW <= safeWidth) {
+                        currentLineW = wordW;
+                    } else {
+                        const tokenLines = Math.ceil(wordW / safeWidth);
+                        lines += tokenLines - 1;
+                        currentLineW = wordW - (tokenLines - 1) * safeWidth;
+                    }
+                }
+            }
+            return lines;
+        },
+
+        /**
+         * Fit label name into the right-hand ^FB box without ZPL last-line overprinting.
+         * Keeps the compact y=45 / 2-line layout for short names, expands maxLines across
+         * the full right column height for multi-line names, scales font down if needed,
+         * and safely truncates with "..." only for extremely long names.
+         */
+        _fitZplNameBlock(rawName, { textW, heightDots, hScale, codeY }) {
+            const cleaned = String(rawName || '')
+                .replace(/[\r\n\t\x00-\x1F\x7F]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const baseFontH = Math.max(20, Math.round(30 * hScale));
+            const baseLineSpacing = Math.max(2, Math.round(4 * hScale));
+            const bottomPad = Math.max(10, Math.round(15 * hScale));
+
+            const baseLines = this._estimateZplWrappedLines(cleaned, baseFontH, textW);
+            const singleLineW = this._estimateZplTextWidthDots(cleaned, baseFontH);
+            if (baseLines === 1 && singleLineW <= textW * 0.8) {
+                return {
+                    text: cleaned,
+                    fontH: baseFontH,
+                    lineSpacing: baseLineSpacing,
+                    textY: Math.max(codeY, Math.round(45 * hScale)),
+                    maxLines: 2
+                };
+            }
+
+            const multiTextY = Math.max(codeY, Math.round(22 * hScale));
+            const availH = Math.max(baseFontH * 2, heightDots - multiTextY - bottomPad);
+            const minFontH = Math.max(14, Math.round(18 * hScale));
+            const scaleSteps = [1.0, 0.86, 0.74, 0.62];
+
+            for (const factor of scaleSteps) {
+                const fontH = Math.max(minFontH, Math.round(baseFontH * factor));
+                const lineSpacing = Math.max(2, Math.round(baseLineSpacing * factor));
+                const maxFitLines = Math.max(2, Math.floor((availH + lineSpacing) / (fontH + lineSpacing)));
+                const estLines = this._estimateZplWrappedLines(cleaned, fontH, textW * 0.92);
+
+                if (estLines <= maxFitLines) {
+                    return {
+                        text: cleaned,
+                        fontH,
+                        lineSpacing,
+                        textY: estLines <= 2 ? Math.max(codeY, Math.round(45 * hScale)) : multiTextY,
+                        maxLines: maxFitLines
+                    };
+                }
+            }
+
+            const fontH = minFontH;
+            const lineSpacing = Math.max(2, Math.round(baseLineSpacing * 0.65));
+            const maxFitLines = Math.max(2, Math.floor((availH + lineSpacing) / (fontH + lineSpacing)));
+            let truncated = cleaned;
+            while (truncated.length > 4 && this._estimateZplWrappedLines(`${truncated}...`, fontH, textW * 0.88) > maxFitLines) {
+                truncated = truncated.slice(0, -1).trimEnd();
+            }
+
+            return {
+                text: `${truncated}...`,
+                fontH,
+                lineSpacing,
+                textY: multiTextY,
+                maxLines: maxFitLines
+            };
+        },
+
         /**
          * Build ready-to-print ZPL II script for Zebra thermal printers (e.g., ZD421t-HC).
          * @param {Object} [options={}]
@@ -299,70 +575,123 @@
             const includeLabel = options.includeLabel !== undefined
                 ? Boolean(options.includeLabel)
                 : Boolean(this._includeLabel);
-            const presetKey = (options.preset && ZPL_PRESETS[options.preset]) ? options.preset : (this._zplPreset || '60x30');
-            const preset = ZPL_PRESETS[presetKey] || ZPL_PRESETS['60x30'];
+            const presetKey = (options.preset && ZPL_PRESETS[options.preset]) ? options.preset : (this._zplPreset || '51x32');
+            const preset = ZPL_PRESETS[presetKey] || ZPL_PRESETS['51x32'];
             const dpi = Number(options.dpi !== undefined ? options.dpi : this._zplDpi) === 300 ? 300 : 203;
 
             const dotsPerMm = dpi === 300 ? 12 : 8;
-            const widthDots = Math.round(preset.widthMm * dotsPerMm);
-            const heightDots = Math.round(preset.heightMm * dotsPerMm);
-            const margin = Math.min(Math.max(10, Math.round(2.5 * dotsPerMm)), Math.floor(heightDots * 0.12));
-            const availH = Math.max(40, heightDots - margin * 2);
+            const widthDots = dpi === 300
+                ? (preset.widthDots300 || Math.round(preset.widthMm * dotsPerMm))
+                : (preset.widthDots203 || Math.round(preset.widthMm * dotsPerMm));
+            const heightDots = dpi === 300
+                ? (preset.heightDots300 || Math.round(preset.heightMm * dotsPerMm))
+                : (preset.heightDots203 || Math.round(preset.heightMm * dotsPerMm));
 
-            let codeBoxDots = 0;
-            let codeCmdBuilder = null;
-
-            if (format === 'datamatrix') {
-                const dmModule = Math.max(2, Math.min(10, Math.floor(availH / 26)));
-                codeBoxDots = dmModule * 24;
-                codeCmdBuilder = (x, y) => `^FO${x},${y}^BXN,${dmModule},200^FD${uri}^FS`;
-            } else {
-                const qrMag = Math.max(2, Math.min(8, Math.floor(availH / 36)));
-                codeBoxDots = qrMag * 33;
-                codeCmdBuilder = (x, y) => `^FO${x},${y}^BQN,2,${qrMag}^FDMA,${uri}^FS`;
-            }
-
-            const lines = [
-                '^XA',
-                '^CI28',
-                `^PW${widthDots}`,
-                `^LL${heightDots}`,
-                '^LH0,0'
+            const hScale = heightDots / 254;
+            const blocks = [
+                [
+                    '^XA',
+                    '^CI28',
+                    `^PW${widthDots}`,
+                    `^LL${heightDots}`,
+                    '^LH0,0'
+                ].join('\n')
             ];
 
-            const minTextWidthDots = Math.round(12 * dotsPerMm);
-            const sideRemainingW = widthDots - (margin * 2) - codeBoxDots;
-            const renderTextBeside = includeLabel && sideRemainingW >= minTextWidthDots;
+            const renderTextBeside = includeLabel && preset.widthMm >= 40 && preset.heightMm >= 20;
 
             if (renderTextBeside) {
-                const baseCodeY = Math.max(8, Math.round((heightDots - codeBoxDots) / 2));
-                const codeY = format === 'qr'
-                    ? Math.max(6, baseCodeY - Math.min(baseCodeY - 6, Math.round(dotsPerMm * 0.8)))
-                    : baseCodeY;
-                lines.push(codeCmdBuilder(margin, codeY));
+                const leftX = Math.max(12, Math.round(20 * hScale));
+                const codeY = Math.max(10, Math.round(15 * hScale));
+                const maxCodeDots = Math.round(140 * hScale);
 
-                const textX = margin + codeBoxDots + Math.round(2.5 * dotsPerMm);
-                const textW = Math.max(40, widthDots - textX - margin);
-                const nameFontH = Math.max(18, Math.min(44, Math.round(heightDots * 0.13)));
-                const textY = Math.max(margin, Math.round(heightDots * 0.16));
-                const safeName = this.escapeZplFieldData(rawName || fallbackName) || fallbackName;
-
-                lines.push(`^FO${textX},${textY}^A0N,${nameFontH},${nameFontH}^FB${textW},3,4,L^FH\\^FD${safeName}^FS`);
-
-                if (uuid && preset.heightMm >= 20) {
-                    const smallFontH = Math.max(15, Math.min(28, Math.round(heightDots * 0.085)));
-                    const footerY = Math.max(textY + nameFontH * 2 + 10, heightDots - margin - smallFontH);
-                    const shortUuid = this.escapeZplFieldData(uuid.slice(0, 8));
-                    lines.push(`^FO${textX},${footerY}^A0N,${smallFontH},${smallFontH}^FH\\^FDMetaFold · ${shortUuid}^FS`);
+                let codeBoxDots = 0;
+                if (format === 'datamatrix') {
+                    const dmModule = Math.max(2, Math.min(10, Math.floor(maxCodeDots / 26)));
+                    codeBoxDots = dmModule * 26;
+                    blocks.push([
+                        `^FO${leftX},${codeY}`,
+                        `^BXN,${dmModule},200`,
+                        `^FD${uri}^FS`
+                    ].join('\n'));
+                } else {
+                    const qrMag = Math.max(2, Math.min(8, Math.floor(maxCodeDots / 33)));
+                    codeBoxDots = qrMag * 33;
+                    blocks.push([
+                        `^FO${leftX},${codeY}`,
+                        `^BQN,2,${qrMag}`,
+                        `^FDMA,${uri}^FS`
+                    ].join('\n'));
                 }
+
+                if (uuid) {
+                    const idLabelY = Math.max(codeY + codeBoxDots + Math.round(12 * hScale), Math.round(165 * hScale));
+                    const idLabelFontH = Math.max(14, Math.round(17 * hScale));
+                    const idValY = idLabelY + Math.round(22 * hScale);
+                    const idValFontH = Math.max(16, Math.round(21 * hScale));
+                    const shortUuid = this.escapeZplFieldData(uuid.slice(0, 8));
+
+                    blocks.push([
+                        `^FO${leftX},${idLabelY}`,
+                        `^A0N,${idLabelFontH},${idLabelFontH}`,
+                        '^FH\\^FDMetaFold-ID:^FS'
+                    ].join('\n'));
+
+                    blocks.push([
+                        `^FO${leftX},${idValY}`,
+                        `^A0N,${idValFontH},${idValFontH}`,
+                        `^FH\\^FD${shortUuid}^FS`
+                    ].join('\n'));
+                }
+
+                const minTextX = leftX + codeBoxDots + Math.round(30 * hScale);
+                const maxTextX = Math.round(widthDots * 0.542);
+                const textX = Math.max(minTextX, Math.min(Math.round(220 * hScale), maxTextX));
+                const rightPad = Math.max(4, Math.round(6 * hScale));
+                const textW = Math.max(60, widthDots - textX - rightPad);
+                const fitted = this._fitZplNameBlock(rawName || fallbackName, {
+                    textW,
+                    heightDots,
+                    hScale,
+                    codeY
+                });
+                const safeName = this.escapeZplFieldData(fitted.text || fallbackName) || fallbackName;
+
+                blocks.push([
+                    `^FO${textX},${fitted.textY}`,
+                    `^A0N,${fitted.fontH},${fitted.fontH}`,
+                    `^FB${textW},${fitted.maxLines},${fitted.lineSpacing},L`,
+                    `^FH\\^FD${safeName}^FS`
+                ].join('\n'));
             } else {
-                const centerX = Math.max(margin, Math.round((widthDots - codeBoxDots) / 2));
-                const centerY = Math.max(6, Math.round((heightDots - codeBoxDots) / 2));
-                lines.push(codeCmdBuilder(centerX, centerY));
+                const margin = Math.min(Math.max(8, Math.round(2 * dotsPerMm)), Math.floor(heightDots * 0.12));
+                const availH = Math.max(40, heightDots - margin * 2);
+
+                if (format === 'datamatrix') {
+                    const dmModule = Math.max(2, Math.min(10, Math.floor(availH / 26)));
+                    const codeBoxDots = dmModule * 26;
+                    const centerX = Math.max(margin, Math.round((widthDots - codeBoxDots) / 2));
+                    const centerY = Math.max(6, Math.round((heightDots - codeBoxDots) / 2));
+                    blocks.push([
+                        `^FO${centerX},${centerY}`,
+                        `^BXN,${dmModule},200`,
+                        `^FD${uri}^FS`
+                    ].join('\n'));
+                } else {
+                    const qrMag = Math.max(2, Math.min(8, Math.floor(availH / 33)));
+                    const codeBoxDots = qrMag * 33;
+                    const centerX = Math.max(margin, Math.round((widthDots - codeBoxDots) / 2));
+                    const centerY = Math.max(6, Math.round((heightDots - codeBoxDots) / 2));
+                    blocks.push([
+                        `^FO${centerX},${centerY}`,
+                        `^BQN,2,${qrMag}`,
+                        `^FDMA,${uri}^FS`
+                    ].join('\n'));
+                }
             }
 
-            lines.push('^XZ');
-            return lines.join('\n');
+            blocks.push('^XZ');
+            return blocks.join('\n\n');
         },
 
         async copyZpl(btnEl) {
@@ -527,6 +856,13 @@
             const modalTitle = isProject ? '📱 Project / Sample Label Code' : '📱 Template Label Code';
             const dialogAriaLabel = isProject ? 'Project Label Code' : 'Template QR Code';
             const includeLabelText = isProject ? 'Include project name on label' : 'Include template name on label';
+            const printerCfg = this._getDirectPrintConfig();
+            const printerTargetLabel = printerCfg.connectionType === 'network'
+                ? (printerCfg.host ? `${printerCfg.host}:${printerCfg.port}` : 'Network printer not configured')
+                : (printerCfg.printerName || 'No printer selected');
+            const zplHintText = printerCfg.enabled
+                ? `Direct print: ${printerTargetLabel}`
+                : 'Prints code + name natively on ZPL thermal printers';
 
             const modal = document.createElement('div');
             modal.id = 'mfTemplateQrModal';
@@ -576,7 +912,7 @@
                     <div class="mf-qr-zpl-box">
                         <div class="mf-qr-zpl-header">
                             <span>🦓 Zebra ZPL (ZD421)</span>
-                            <span class="mf-qr-zpl-hint">Prints code + name natively on ZPL thermal printers</span>
+                            <span class="mf-qr-zpl-hint">${this._escHtml(zplHintText)}</span>
                         </div>
                         <div class="mf-qr-zpl-controls">
                             <select id="mfQrZplPreset" class="mf-qr-zpl-select" aria-label="Label size">
@@ -588,9 +924,11 @@
                                 <option value="203" ${this._zplDpi === 203 ? 'selected' : ''}>203 dpi</option>
                                 <option value="300" ${this._zplDpi === 300 ? 'selected' : ''}>300 dpi</option>
                             </select>
-                            <button type="button" id="mfQrCopyZplBtn" class="btn btn-secondary btn-small">🖨️ Copy ZPL</button>
+                            ${printerCfg.enabled ? `<button type="button" id="mfQrDirectPrintBtn" class="btn btn-primary btn-small mf-qr-zpl-print-btn" title="Send ZPL directly to ${this._escHtml(printerTargetLabel)}">🖨️ Print</button>` : ''}
+                            <button type="button" id="mfQrCopyZplBtn" class="btn btn-secondary btn-small">📋 Copy ZPL</button>
                             <button type="button" id="mfQrDownloadZplBtn" class="btn btn-secondary btn-small" title="Download as .zpl file">⬇️ .zpl</button>
                         </div>
+                        <div id="mfQrDirectPrintStatus" class="mf-qr-zpl-status" style="display:none;"></div>
                     </div>
 
                     <div class="mf-qr-modal-footer">
@@ -615,6 +953,7 @@
             document.getElementById('mfQrCopyUuidBtn')?.addEventListener('click', (e) => this.copyText(this._currentUuid, e.currentTarget));
             document.getElementById('mfQrZplPreset')?.addEventListener('change', (e) => this.setZplPreset(e.target.value));
             document.getElementById('mfQrZplDpi')?.addEventListener('change', (e) => this.setZplDpi(e.target.value));
+            document.getElementById('mfQrDirectPrintBtn')?.addEventListener('click', (e) => this.printZplDirect(e.currentTarget));
             document.getElementById('mfQrCopyZplBtn')?.addEventListener('click', (e) => this.copyZpl(e.currentTarget));
             document.getElementById('mfQrDownloadZplBtn')?.addEventListener('click', () => this.downloadZpl());
             document.getElementById('mfQrDownloadPngBtn')?.addEventListener('click', () => this.downloadPng());

@@ -1300,20 +1300,48 @@ const experimentForm = {
             // Collect values
             const formData = this.collectFormValues();
 
-            // Update template object
-            const updatedTemplate = { ...templateManager.currentTemplate };
+            const isOwnTemplate = templateManager.currentTemplate.isOwn !== false;
+            const canonicalIndex = isOwnTemplate
+                ? templateManager.templates.findIndex(t =>
+                    (t.id && t.id === templateManager.currentTemplate.id) ||
+                    (t.uuid && templateManager.currentTemplate.uuid && t.uuid === templateManager.currentTemplate.uuid)
+                )
+                : -1;
+            const baseTemplate = (canonicalIndex >= 0 ? templateManager.templates[canonicalIndex] : templateManager.currentTemplate);
 
-            // Update default values in metadata
+            // Deep-clone mutable sections so we never mutate in-memory template before save
+            const updatedTemplate = {
+                ...baseTemplate,
+                ...(baseTemplate.metadata ? { metadata: JSON.parse(JSON.stringify(baseTemplate.metadata)) } : {}),
+                ...(baseTemplate.integrations ? { integrations: JSON.parse(JSON.stringify(baseTemplate.integrations)) } : {}),
+                ...(baseTemplate.projectDefaults ? { projectDefaults: { ...baseTemplate.projectDefaults } } : {})
+            };
+
+            const selectedFilenameFields = new Set(this.filenameState?.selectedFields || []);
+
+            // Update default values and useForFilename flags in metadata
             if (updatedTemplate.metadata && updatedTemplate.metadata.fields) {
                 Object.keys(formData).forEach(key => {
                     if (updatedTemplate.metadata.fields[key]) {
                         updatedTemplate.metadata.fields[key].defaultValue = formData[key];
                     }
                 });
+                Object.keys(updatedTemplate.metadata.fields).forEach(key => {
+                    const fieldObj = updatedTemplate.metadata.fields[key];
+                    if (fieldObj && fieldObj.type !== 'group') {
+                        fieldObj.useForFilename = selectedFilenameFields.has(key);
+                    }
+                });
             } else if (updatedTemplate.metadata) {
                 Object.keys(formData).forEach(key => {
                     if (updatedTemplate.metadata[key]) {
                         updatedTemplate.metadata[key].defaultValue = formData[key];
+                    }
+                });
+                Object.keys(updatedTemplate.metadata).forEach(key => {
+                    const fieldObj = updatedTemplate.metadata[key];
+                    if (fieldObj && typeof fieldObj === 'object' && fieldObj.type !== 'group') {
+                        fieldObj.useForFilename = selectedFilenameFields.has(key);
                     }
                 });
             }
@@ -1356,7 +1384,6 @@ const experimentForm = {
                 console.log('💾 Saving base path to template:', targetPathEl.value);
             }
 
-            const isOwnTemplate = templateManager.currentTemplate.isOwn !== false;
             const resolvedUuid = window.metafoldTemplateUuid?.normalizeUuid(updatedTemplate.uuid)
                 || (isOwnTemplate ? window.metafoldTemplateUuid?.generateTemplateUuid() : null);
 
@@ -1385,10 +1412,12 @@ const experimentForm = {
             updatedTemplate.uuid = resolvedUuid || updatedTemplate.uuid;
 
             // Find index
-            const index = templateManager.templates.findIndex(t =>
-                (t.id && t.id === updatedTemplate.id) ||
-                (t.uuid && updatedTemplate.uuid && t.uuid === updatedTemplate.uuid)
-            );
+            const index = canonicalIndex >= 0
+                ? canonicalIndex
+                : templateManager.templates.findIndex(t =>
+                    (t.id && t.id === updatedTemplate.id) ||
+                    (t.uuid && updatedTemplate.uuid && t.uuid === updatedTemplate.uuid)
+                );
 
             if (index >= 0) {
                 const savedTpl = await templateManager.update(index, updatedTemplate);
@@ -2709,16 +2738,8 @@ const experimentForm = {
             this.filenameState.selectedFields = this.filenameState.selectedFields.filter(f => f !== fieldName);
         }
 
-        // Update the preview
+        // Update the preview (persisted only when clicking "Save Template & Paths")
         this.updateFilenamePreview();
-
-        // NEW: Only save if NOT switching templates
-        if (!this.filenameState.isSwitchingTemplate) {
-            // Save checkbox state to current template
-            this.saveFilenameCheckboxToTemplate(fieldName, isChecked);
-        } else {
-            console.log(`⏸️ Skipped auto-save during template switch: ${fieldName}`);
-        }
     },
 
     /**

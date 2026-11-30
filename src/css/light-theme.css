@@ -714,6 +714,24 @@ body.light-mode {
     color: #111827 !important;
 }
 
+.light-mode .mf-qr-zpl-status-info {
+    background: #eff6ff !important;
+    border-color: #bfdbfe !important;
+    color: #1d4ed8 !important;
+}
+
+.light-mode .mf-qr-zpl-status-success {
+    background: #ecfdf5 !important;
+    border-color: #a7f3d0 !important;
+    color: #047857 !important;
+}
+
+.light-mode .mf-qr-zpl-status-error {
+    background: #fef2f2 !important;
+    border-color: #fecaca !important;
+    color: #b91c1c !important;
+}
+
 .light-mode .mf-repo-card,
 .light-mode .mf-repo-add-box {
     background: #ffffff !important;

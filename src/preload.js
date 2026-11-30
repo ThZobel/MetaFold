@@ -269,6 +269,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     testOMEROConnection: (serverUrl, username, password) =>
         ipcRenderer.invoke('test-omero-connection', serverUrl, username, password),
 
+    // =================== DIRECT ZPL LABEL PRINTER APIS ===================
+
+    listSystemPrinters: () =>
+        ipcRenderer.invoke('printer-list-system'),
+
+    testLabelPrinter: (config = {}) =>
+        ipcRenderer.invoke('printer-test', config),
+
+    printZplLabel: (payload = {}) =>
+        ipcRenderer.invoke('printer-print-zpl', payload),
+
     // =================== WEBHOOK APIS ===================
     
     sendWebhook: (url, payload, headers, verifySsl) =>

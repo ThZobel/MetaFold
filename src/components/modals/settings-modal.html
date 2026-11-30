@@ -22,6 +22,9 @@
             <button class="settings-tab" onclick="switchSettingsTab('rocrate')" id="rocrateTab">
                 📦 RO-Crate & FAIR
             </button>
+            <button class="settings-tab" onclick="switchSettingsTab('printer')" id="printerTab">
+                🖨️ Label Printer
+            </button>
             <button class="settings-tab" onclick="switchSettingsTab('userGroups')" id="userGroupsTab" style="display: none;">
                 👥 User / Groups
             </button>
@@ -1089,6 +1092,105 @@
 
         </div>
         <!-- END: Plugins Settings Tab -->
+
+        <!-- =================== LABEL PRINTER SETTINGS TAB =================== -->
+        <div id="printerSettings" class="settings-tab-content">
+            <div class="integration-settings-container">
+                <div class="integration-header">
+                    <label style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="printerEnabled" onchange="updateLabelPrinterSetting()">
+                        <span>🖨️ Enable Direct Label Printing (ZPL)</span>
+                    </label>
+                    <small>Send ZPL labels directly from MetaFold to a connected thermal label printer via USB or TCP/IP.</small>
+                </div>
+
+                <div id="printerConfig" class="integration-body" style="display: none;">
+                    <div class="form-group">
+                        <label for="printerConnectionType">🔌 Connection Type:</label>
+                        <select id="printerConnectionType" onchange="updateLabelPrinterConnectionType()">
+                            <option value="usb">USB / Local Printer (RAW Spooler)</option>
+                            <option value="network">Network Printer (TCP / Port 9100)</option>
+                        </select>
+                        <small>Use USB / Local Printer for thermal printers installed in your OS, or Network Printer for LAN/Wi-Fi printers on port 9100.</small>
+                    </div>
+
+                    <div id="printerUsbGroup">
+                        <div class="form-group">
+                            <label for="printerNameSelect">🖨️ Installed Printer:</label>
+                            <div style="display: flex; gap: 8px; align-items: center;">
+                                <select id="printerNameSelect" onchange="updateLabelPrinterName()" style="flex: 1;">
+                                    <option value="">-- Select installed printer --</option>
+                                </select>
+                                <button type="button" class="btn btn-secondary btn-small" onclick="refreshSystemPrinters(true)" title="Reload installed system printers">
+                                    🔄 Refresh
+                                </button>
+                            </div>
+                            <small>Detected ZPL / label printers are listed first. Sends raw ZPL directly to the selected printer without driver re-rendering.</small>
+                        </div>
+                    </div>
+
+                    <div id="printerNetworkGroup" style="display: none;">
+                        <div class="form-group">
+                            <label for="printerHost">🌐 Printer IP Address / Hostname:</label>
+                            <input type="text" id="printerHost" placeholder="e.g. 192.168.1.50" onchange="updateLabelPrinterNetwork()">
+                            <small>IP address or network hostname of your ZPL printer.</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="printerPort">🔢 Raw TCP Port:</label>
+                            <input type="number" id="printerPort" value="9100" min="1" max="65535" onchange="updateLabelPrinterNetwork()">
+                            <small>Standard JetDirect / raw ZPL port is <code>9100</code>.</small>
+                        </div>
+                    </div>
+
+                    <hr style="margin: 18px 0; border: none; border-top: 1px solid rgba(255, 255, 255, 0.1);">
+
+                    <h4 style="margin: 0 0 12px 0; font-size: 0.96rem; color: #e5e7eb;">🏷️ Default Label Settings</h4>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px;">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="printerDefaultFormat">Code Format:</label>
+                            <select id="printerDefaultFormat" onchange="updateLabelPrinterDefaults()">
+                                <option value="datamatrix">DataMatrix (Mini-Label)</option>
+                                <option value="qr">QR Code</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="printerDefaultPreset">Label Size:</label>
+                            <select id="printerDefaultPreset" onchange="updateLabelPrinterDefaults()">
+                                <option value="51x32">51 × 32 mm (2" × 1.25")</option>
+                                <option value="60x30">60 × 30 mm</option>
+                                <option value="60x25">60 × 25 mm</option>
+                                <option value="60x40">60 × 40 mm</option>
+                                <option value="25x13">25 × 13 mm (Mini)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="printerDefaultDpi">Printer DPI:</label>
+                            <select id="printerDefaultDpi" onchange="updateLabelPrinterDefaults()">
+                                <option value="203">203 dpi</option>
+                                <option value="300">300 dpi</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 14px;">
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" id="printerIncludeLabel" checked onchange="updateLabelPrinterDefaults()">
+                            <span>Include template / project name &amp; MetaFold-ID on printed labels</span>
+                        </label>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                        <button type="button" class="btn btn-secondary" onclick="testLabelPrinterConnection()">🔍 Test Connection</button>
+                        <button type="button" class="btn btn-primary" onclick="printTestZplLabel()" style="background: linear-gradient(135deg, #10b981, #059669); border-color: #059669;">🖨️ Print Test Label</button>
+                    </div>
+                    <div id="printerConnectionStatus" style="margin-top: 10px; display: none; padding: 10px 12px; border-radius: 6px; font-size: 0.85rem;"></div>
+                </div>
+            </div>
+        </div>
+        <!-- END: Label Printer Settings Tab -->
 
         <!-- User / Groups Admin Tab -->
         <div id="userGroupsSettings" class="settings-tab-content">

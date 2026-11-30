@@ -13,6 +13,7 @@ const {
 } = require('./js/main/projectMetadataStore.js');
 const templateFileLoader = require('./js/main/templateFileLoader.js');
 const templateDefaultsFile = require('./js/main/templateDefaultsFile.js');
+const zplPrinter = require('./js/main/zplPrinter.js');
 
 let mainWindow;
 
@@ -4924,6 +4925,32 @@ ipcMain.handle('get-storage-location-info', async (event) => {
             success: false,
             message: error.message
         };
+    }
+});
+
+// =================== DIRECT ZPL LABEL PRINTER APIS ===================
+
+ipcMain.handle('printer-list-system', async (event) => {
+    try {
+        return await zplPrinter.listSystemPrinters(event.sender);
+    } catch (error) {
+        return { success: false, printers: [], error: error.message };
+    }
+});
+
+ipcMain.handle('printer-test', async (event, config = {}) => {
+    try {
+        return await zplPrinter.testPrinter(config, event.sender);
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+});
+
+ipcMain.handle('printer-print-zpl', async (event, payload = {}) => {
+    try {
+        return await zplPrinter.printZpl(payload);
+    } catch (error) {
+        return { success: false, error: error.message };
     }
 });
 
