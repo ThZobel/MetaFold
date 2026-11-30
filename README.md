@@ -70,7 +70,7 @@ flowchart TB
 
 ## Screenshots
 
-<details>
+<details open>
 <summary><strong>Create a project from a template</strong></summary>
 
 Choose a reusable template, capture your experiment metadata, and generate the project structure.
@@ -79,7 +79,7 @@ Choose a reusable template, capture your experiment metadata, and generate the p
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Edit metadata templates</strong></summary>
 
 Build and adapt lightweight metadata forms for your workflows.
@@ -87,7 +87,7 @@ Build and adapt lightweight metadata forms for your workflows.
 ![Metadata template editor](assets/screenshots/template-editor.png)
 </details>
 
-<details>
+<details open>
 <summary><strong>Find experiments with faceted search</strong></summary>
 
 Scan existing project folders, filter by metadata, and open linked records.
@@ -96,7 +96,7 @@ Scan existing project folders, filter by metadata, and open linked records.
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Explore project lineage</strong></summary>
 
 View project dependencies and follow relationships between source and derived data.
@@ -105,7 +105,7 @@ View project dependencies and follow relationships between source and derived da
 
 </details>
 
-<details>
+<details open>
 <summary><strong>Local readme.html</strong></summary>
 
 Open local saved readme.html to inspect metadata and directly open your project in your integrations like elbFTW & OMERO.
