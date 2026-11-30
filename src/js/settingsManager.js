@@ -19,7 +19,7 @@ const settingsManager = {
         'n8n.basic_pass'
     ],
 
-    // Default settings
+    // Default settings (non-sensitive only; credentials in sensitiveKeys live exclusively in secureStorage)
     defaultSettings: {
         'general.theme': 'light',
         'general.auto_save': true,
@@ -30,7 +30,6 @@ const settingsManager = {
         'security.auto_migrate': true,
         'elabftw.enabled': false,
         'elabftw.server_url': '',
-        'elabftw.api_key': '',
         'elabftw.auto_sync': false,
         'elabftw.default_category': '',
         'elabftw.verify_ssl': true,
@@ -39,7 +38,6 @@ const settingsManager = {
         'omero.enabled': false,
         'omero.server_url': '',
         'omero.username': '',
-        'omero.password': '',
         'omero.default_project_id': '',
         'omero.create_datasets': true,
         'omero.verify_ssl': true,
@@ -47,13 +45,10 @@ const settingsManager = {
         'omero.use_json_triplets': false,
         'rspace.enabled': false,
         'rspace.server_url': '',
-        'rspace.api_key': '',
         'n8n.enabled': false,
         'n8n.webhook_url': '',
         'n8n.auth_type': 'none',
-        'n8n.auth_token': '',
         'n8n.basic_user': '',
-        'n8n.basic_pass': '',
         'n8n.instance_id': '',
         'n8n.verify_ssl': true,
         'templates.active_category': 'category1',
@@ -202,9 +197,25 @@ const settingsManager = {
         }
     },
 
+    isSensitiveKey(key) {
+        if (!key) return false;
+        return this.sensitiveKeys.includes(key) || String(key).startsWith('templates.repo_token_');
+    },
+
+    sanitizeSettingsForStorage(settingsObj) {
+        const clean = {};
+        if (!settingsObj || typeof settingsObj !== 'object') return clean;
+        for (const [key, val] of Object.entries(settingsObj)) {
+            if (this.isSensitiveKey(key)) continue;
+            clean[key] = val;
+        }
+        return clean;
+    },
+
     saveSettings() {
         try {
-            localStorage.setItem('metafold_settings', JSON.stringify(this.settings));
+            const cleanSettings = this.sanitizeSettingsForStorage(this.settings);
+            localStorage.setItem('metafold_settings', JSON.stringify(cleanSettings));
             return true;
         } catch (error) {
             console.error('Error saving settings:', error);
@@ -221,7 +232,8 @@ const settingsManager = {
 
                 // Only migrate if user doesn't have settings yet
                 if (!userSettings) {
-                    localStorage.setItem(userKey, globalSettings);
+                    const cleanGlobal = this.sanitizeSettingsForStorage(JSON.parse(globalSettings));
+                    localStorage.setItem(userKey, JSON.stringify(cleanGlobal));
                     console.log('📦 Global settings migrated to user-specific');
                     return true;
                 }
@@ -316,13 +328,17 @@ const settingsManager = {
     },
 
     async set(key, value) {
-        console.log(`📝 Set setting "${key}":`, this.sensitiveKeys.includes(key) ? '[HIDDEN]' : value);
+        console.log(`📝 Set setting "${key}":`, this.isSensitiveKey(key) ? '[HIDDEN]' : value);
 
-        // Check if this is a sensitive key that should be stored securely
-        if (this.sensitiveKeys.includes(key) && this.isSecureStorageReady) {
+        // Sensitive keys are NEVER written to plaintext settings/localStorage
+        if (this.isSensitiveKey(key)) {
+            if (!this.isSecureStorageReady) {
+                console.error(`🔐 Refusing to store sensitive key "${key}" in plaintext: secure storage is not ready`);
+                return false;
+            }
             const success = await this.setSecureCredential(key, value);
             if (success) {
-                this.handleSettingChange(key, value);
+                this.handleSettingChange(key, '[HIDDEN]');
             }
             return success;
         }
@@ -347,8 +363,8 @@ const settingsManager = {
         if (key === 'general.user_management_enabled' || key === 'security.password_system_enabled') {
             try {
                 const rawGlobal = localStorage.getItem('metafold_settings');
-                const parsedGlobal = rawGlobal ? JSON.parse(rawGlobal) : {};
-                parsedGlobal[key] = value;
+                const parsedGlobal = this.sanitizeSettingsForStorage(rawGlobal ? JSON.parse(rawGlobal) : {});
+                parsedGlobal[key] = Boolean(value);
                 localStorage.setItem('metafold_settings', JSON.stringify(parsedGlobal));
             } catch (e) {
                 // ignore
@@ -481,18 +497,19 @@ const settingsManager = {
         if (!window.storage) return false;
         try {
             const userKey = window.storage.getStorageKey('settings');
-            
+            const cleanSettings = this.sanitizeSettingsForStorage(this.settings);
+
             // Save to localStorage as fallback
-            localStorage.setItem(userKey, JSON.stringify(this.settings));
-            
+            localStorage.setItem(userKey, JSON.stringify(cleanSettings));
+
             // Save to profileManager
             if (window.profileManager && window.profileManager.isInitialized && window.userManager && window.userManager.currentUser) {
                 // We use setTimeout to not block the UI during file IO
                 setTimeout(() => {
-                    window.profileManager.updateUserPreferences(window.userManager.currentUser, this.settings);
+                    window.profileManager.updateUserPreferences(window.userManager.currentUser, cleanSettings);
                 }, 0);
             }
-            
+
             return true;
         } catch (error) {
             console.error('Error saving user settings:', error);
@@ -1538,11 +1555,12 @@ const settingsManager = {
     // FIXED handleSettingChange method for settingsManager.js
 
     handleSettingChange(key, value) {
-        console.log(`🔧 handleSettingChange called: ${key} = ${value}`);
+        const safeLogValue = this.isSensitiveKey(key) ? '[HIDDEN]' : value;
+        console.log(`🔧 handleSettingChange called: ${key} = ${safeLogValue}`);
 
-        // Dispatch global event
+        // Dispatch global event (never leak sensitive values)
         window.dispatchEvent(new CustomEvent('settingsChanged', {
-            detail: { key, value }
+            detail: { key, value: safeLogValue }
         }));
 
         // Refresh template list icons whenever an integration is enabled/disabled in Settings
@@ -1684,7 +1702,7 @@ const settingsManager = {
         const securityStatus = this.getSecurityStatus();
 
         return {
-            settings: this.settings,
+            settings: this.sanitizeSettingsForStorage(this.settings),
             securityStatus: securityStatus,
             migrationStatus: this.migrationStatus,
             hasEncryptedCredentials: Object.keys(this.secureCredentials).length > 0,
@@ -1696,7 +1714,8 @@ const settingsManager = {
     import(settingsJson) {
         try {
             const imported = JSON.parse(settingsJson);
-            this.settings = { ...this.defaultSettings, ...imported.settings || imported };
+            const rawImported = imported.settings || imported;
+            this.settings = { ...this.defaultSettings, ...this.sanitizeSettingsForStorage(rawImported) };
             const saved = this.saveSettings();
 
             if (saved) {
@@ -2179,7 +2198,7 @@ const settingsManager = {
      */
     async setSecureCredential(key, value) {
         const scopedKey = this.getScopedCredentialKey(key);
-        // If secure storage is available, use it
+        // If secure storage is available, use it (encrypted via Electron safeStorage / WebCrypto)
         if (this.isSecureStorageReady && window.secureStorage) {
             try {
                 await window.secureStorage.setItem(scopedKey, value);
@@ -2190,13 +2209,15 @@ const settingsManager = {
             }
         }
 
-        // Fallback to memory store
+        // In-memory only fallback — never persist plaintext credentials to localStorage
+        console.warn(`🔐 Secure storage unavailable; keeping "${key}" in memory only (not written to disk)`);
         this.secureCredentials[scopedKey] = value;
-        return this.saveSecureCredentials();
+        return true;
     },
 
     /**
-     * 🔐 Save secure credentials to local storage (fallback)
+     * 🔐 Clean up any legacy plaintext credential store in localStorage.
+     * Credentials are persisted exclusively via window.secureStorage (encrypted).
      */
     saveSecureCredentials() {
         try {
@@ -2204,10 +2225,10 @@ const settingsManager = {
                 window.storage.getStorageKey('secure_credentials') :
                 'metafold_secure_credentials';
 
-            localStorage.setItem(storageKey, JSON.stringify(this.secureCredentials));
+            localStorage.removeItem(storageKey);
             return true;
         } catch (error) {
-            console.error('Error saving secure credentials:', error);
+            console.error('Error cleaning legacy secure credentials store:', error);
             return false;
         }
     },

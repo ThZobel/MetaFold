@@ -1014,16 +1014,6 @@ window.updateUserManagementSetting = async function () {
 
         const success = await window.settingsManager.set('general.user_management_enabled', enabled);
 
-        // CRITICAL FIX: Also update GLOBAL settings directly to ensure startup check passes
-        try {
-            const globalSettings = JSON.parse(localStorage.getItem('metafold_settings') || '{}');
-            globalSettings['general.user_management_enabled'] = enabled;
-            localStorage.setItem('metafold_settings', JSON.stringify(globalSettings));
-            console.log('✅ Global setting user_management_enabled updated to:', enabled);
-        } catch (e) {
-            console.warn('⚠️ Could not update global settings manually:', e);
-        }
-
         if (!success) {
             throw new Error('Failed to save setting');
         }
@@ -1413,7 +1403,8 @@ window.updateElabFTWServerUrl = async function () {
 window.updateElabFTWApiKey = async function () {
     try {
         const key = document.getElementById('elabftwApiKey').value;
-        await window.settingsManager.set('elabftw.api_key', key);
+        const ok = await window.settingsManager.setSecureCredential('elabftw.api_key', key);
+        if (ok) window.settingsManager.handleSettingChange('elabftw.api_key', '[HIDDEN]');
     } catch (error) {
         console.error('Error updating elabFTW API key:', error);
     }
@@ -1611,7 +1602,8 @@ window.updateOMEROUsername = async function () {
 window.updateOMEROPassword = async function () {
     try {
         const password = document.getElementById('omeroPassword').value;
-        await window.settingsManager.set('omero.password', password);
+        const ok = await window.settingsManager.setSecureCredential('omero.password', password);
+        if (ok) window.settingsManager.handleSettingChange('omero.password', '[HIDDEN]');
     } catch (error) {
         console.error('Error updating OMERO password:', error);
     }
@@ -1664,7 +1656,8 @@ window.updateOMERODontSavePassword = async function () {
 
             if (confirmDelete) {
                 // Delete the stored password
-                await window.settingsManager.set('omero.password', '');
+                const ok = await window.settingsManager.setSecureCredential('omero.password', '');
+                if (ok) window.settingsManager.handleSettingChange('omero.password', '[HIDDEN]');
 
                 // Update the password field in UI
                 const passwordField = document.getElementById('omeroPassword');
@@ -1913,7 +1906,8 @@ window.updateRSpaceServerUrl = async function () {
 window.updateRSpaceApiKey = async function () {
     try {
         const key = document.getElementById('rspaceApiKey').value;
-        await window.settingsManager.set('rspace.api_key', key);
+        const ok = await window.settingsManager.setSecureCredential('rspace.api_key', key);
+        if (ok) window.settingsManager.handleSettingChange('rspace.api_key', '[HIDDEN]');
     } catch (error) {
         console.error('Error updating RSpace API key:', error);
     }
@@ -2003,7 +1997,8 @@ window.updaten8nBasicAuth = async function () {
         const user = document.getElementById('n8nBasicUser').value;
         const pass = document.getElementById('n8nBasicPass').value;
         await window.settingsManager.set('n8n.basic_user', user);
-        await window.settingsManager.set('n8n.basic_pass', pass);
+        const ok = await window.settingsManager.setSecureCredential('n8n.basic_pass', pass);
+        if (ok) window.settingsManager.handleSettingChange('n8n.basic_pass', '[HIDDEN]');
     } catch (error) {
         console.error('Error updating n8n basic auth:', error);
     }
@@ -2012,7 +2007,8 @@ window.updaten8nBasicAuth = async function () {
 window.updaten8nAuthToken = async function () {
     try {
         const token = document.getElementById('n8nAuthToken').value;
-        await window.settingsManager.set('n8n.auth_token', token);
+        const ok = await window.settingsManager.setSecureCredential('n8n.auth_token', token);
+        if (ok) window.settingsManager.handleSettingChange('n8n.auth_token', '[HIDDEN]');
     } catch (error) {
         console.error('Error updating n8n Auth Token:', error);
     }

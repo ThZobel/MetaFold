@@ -670,17 +670,28 @@ const experimentForm = {
                             tagLabel = resolvedProj.name;
                         }
                     }
-                    const safeTagAttr = String(tagId).replace(/"/g, '&quot;');
-                    const safeTagJs = String(tagId).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                    const safeJsonData = (tagItem && typeof tagItem === 'object') ? JSON.stringify(tagItem).replace(/"/g, '&quot;') : '';
+                    const escPillHtml = (s) => String(s ?? '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+                    const escPillJsAttr = (s) => escPillHtml(
+                        String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+                    );
+                    const safeTagAttr = escPillHtml(tagId);
+                    const safeTagJs = escPillJsAttr(tagId);
+                    const safeFieldNameJs = escPillJsAttr(fieldName);
+                    const safeFieldIdJs = escPillJsAttr(safeFieldId);
+                    const safeJsonData = (tagItem && typeof tagItem === 'object') ? escPillHtml(JSON.stringify(tagItem)) : '';
                     return `<span class="tag-pill-form" data-tag="${safeTagAttr}" ${safeJsonData ? `data-item-json="${safeJsonData}"` : ''}
                            style="display:inline-flex;align-items:center;gap:4px;
                                   background:rgba(13,148,136,0.15);border:1px solid rgba(13,148,136,0.4);
                                   color:#2dd4bf;border-radius:20px;padding:2px 8px;font-size:12px;cursor:default;"
-                           title="${tagId}">
-                        ${tagLabel}
+                           title="${safeTagAttr}">
+                        ${escPillHtml(tagLabel)}
                         <span style="cursor:pointer;opacity:0.7;font-size:13px;line-height:1;"
-                              onclick="experimentForm.removeTagFromField('${safeFieldId}','${fieldName}','${safeTagJs}')">×</span>
+                              onclick="experimentForm.removeTagFromField('${safeFieldIdJs}','${safeFieldNameJs}','${safeTagJs}')">×</span>
                     </span>`;
                 }).join('');
                 const _showDerivedHint = (typeof isDerivedFrom !== 'undefined' && isDerivedFrom) || (fieldName || '').toLowerCase() === 'derived_from';
@@ -2977,7 +2988,6 @@ const experimentForm = {
 
         const pillsRow = container.querySelector('.tags-pills-row');
         if (pillsRow) {
-            const safeTagJs = value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             const pill = document.createElement('span');
             pill.className = 'tag-pill-form';
             pill.setAttribute('data-tag', value);
@@ -2988,8 +2998,14 @@ const experimentForm = {
             }
             pill.title = value !== displayLabel ? `${displayLabel} (ID: ${value})` : value;
             pill.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:rgba(13,148,136,0.15);border:1px solid rgba(13,148,136,0.4);color:#2dd4bf;border-radius:20px;padding:2px 8px;font-size:12px;cursor:default;';
-            pill.innerHTML = `${displayLabel} <span style="cursor:pointer;opacity:0.7;font-size:13px;line-height:1;"
-                onclick="experimentForm.removeTagFromField('${containerId}','${fieldName}','${safeTagJs}')">×</span>`;
+            pill.appendChild(document.createTextNode(`${displayLabel} `));
+            const removeBtn = document.createElement('span');
+            removeBtn.style.cssText = 'cursor:pointer;opacity:0.7;font-size:13px;line-height:1;';
+            removeBtn.textContent = '×';
+            removeBtn.addEventListener('click', () => {
+                this.removeTagFromField(containerId, fieldName, value);
+            });
+            pill.appendChild(removeBtn);
             pillsRow.appendChild(pill);
         }
 

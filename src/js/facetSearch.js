@@ -4097,6 +4097,82 @@ const facetSearch = {
                 }
             };
         });
+
+        contentArea.querySelectorAll('[data-mf-action]').forEach(el => {
+            el.addEventListener('click', (e) => {
+                if (el.tagName === 'A') {
+                    e.preventDefault();
+                }
+                if (el.dataset.mfStopProp === '1') {
+                    e.stopPropagation();
+                }
+                const action = el.dataset.mfAction;
+                const p = el.dataset.mfPath || '';
+                const q = el.dataset.mfQuery || '';
+                const u = el.dataset.mfUrl || '';
+                const n = el.dataset.mfName || '';
+                const scId = el.dataset.mfSidecarId || '';
+
+                switch (action) {
+                    case 'show-in-folder':
+                        if (p && window.electronAPI?.showItemInFolder) {
+                            window.electronAPI.showItemInFolder(p);
+                        }
+                        break;
+                    case 'open-file':
+                        if (p && window.electronAPI?.openFile) {
+                            window.electronAPI.openFile(p);
+                        }
+                        break;
+                    case 'open-folder':
+                        if (p && window.electronAPI?.openFolder) {
+                            window.electronAPI.openFolder(p);
+                        }
+                        break;
+                    case 'open-readme':
+                        if (p && window.projectScanner?.openReadme) {
+                            window.projectScanner.openReadme(p, n);
+                        }
+                        break;
+                    case 'open-external':
+                        if (u) {
+                            if (window.electronAPI?.openExternal) window.electronAPI.openExternal(u);
+                            else window.open(u, '_blank');
+                        }
+                        break;
+                    case 'inspect-project':
+                        if (p) {
+                            this.selectAndInspectProjectByPath(p);
+                        }
+                        break;
+                    case 'filter-lineage':
+                        if (q) {
+                            this.filterByLineageId(q);
+                        }
+                        break;
+                    case 'inspect-sidecar':
+                        if (p && scId) {
+                            this.inspectSidecarById(p, scId);
+                        }
+                        break;
+                    case 'visualize-lineage':
+                        if (p) {
+                            this.visualizeProjectLineage(p);
+                        }
+                        break;
+                    case 'export-rocrate':
+                        if (p && window.roCrateManager?.exportLineageRoCrate) {
+                            window.roCrateManager.exportLineageRoCrate(p);
+                        }
+                        break;
+                    case 'export-lineage':
+                        if (p && typeof window.exportLineage === 'function') {
+                            window.exportLineage(p);
+                        }
+                        break;
+                }
+            });
+        });
     },
 
     // Show full Project Metadata, Quick Actions & Collapsible Lineage Accordion inside the docked right panel on row click
@@ -4183,16 +4259,6 @@ const facetSearch = {
             return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB (${n.toLocaleString()} B)`;
         };
 
-        const renderCompactField = (label, val) => {
-            if (val === undefined || val === null || val === '') return '';
-            return `
-                <div style="background: rgba(255,255,255,0.04); padding: 5px 9px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 4px;">
-                    <div style="font-size: 0.7rem; color: #9ca3af; margin-bottom: 1px; text-transform: uppercase;">${label}</div>
-                    <div style="font-size: 0.84rem; color: #e5e7eb; word-break: break-word;">${val}</div>
-                </div>
-            `;
-        };
-
         const escHtml = (s) => String(s ?? '')
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
@@ -4200,6 +4266,17 @@ const facetSearch = {
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
         const escAttr = (s) => escHtml(s);
+
+        const renderCompactField = (label, val, isRawHtml = false) => {
+            if (val === undefined || val === null || val === '') return '';
+            const safeVal = isRawHtml ? val : escHtml(val);
+            return `
+                <div style="background: rgba(255,255,255,0.04); padding: 5px 9px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 4px;">
+                    <div style="font-size: 0.7rem; color: #9ca3af; margin-bottom: 1px; text-transform: uppercase;">${escHtml(label)}</div>
+                    <div style="font-size: 0.84rem; color: #e5e7eb; word-break: break-word;">${safeVal}</div>
+                </div>
+            `;
+        };
 
         const renderMetadataField = (key, field) => {
             if (['metafold_project_id', 'projectName', 'provenance', 'System.UpdateHistory', 'System.Level', 'System.hasReadme', 'changelog', 'notes_log', 'notes_markdown', 'hypothesis_or_goal', 'previous_names'].includes(key)) return '';
@@ -4265,17 +4342,14 @@ const facetSearch = {
                             : 'background:rgba(56,189,248,0.18); border:1px solid rgba(56,189,248,0.42); color:#7dd3fc;';
                         const roleHint = isDerivedFrom ? 'Derived From (Parent)' : 'Related To (Associative)';
                         if (linkedProj && linkedProj.path) {
-                            const safePath = linkedProj.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                            return `<span class="facet-lineage-chip" onclick="facetSearch.selectAndInspectProjectByPath('${safePath}')" title="${roleHint}: ${escAttr(linkedProj.name)} — click to open" style="display:inline-flex; align-items:center; gap:4px; ${bgStyle} padding:2px 8px; border-radius:12px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer; font-weight:500;">${isRelatedTo ? '🔀 ' : ''}📁 ${escHtml(linkedProj.name || title)} ↗</span>`;
+                            return `<span class="facet-lineage-chip" data-mf-action="inspect-project" data-mf-path="${escAttr(linkedProj.path)}" title="${roleHint}: ${escAttr(linkedProj.name)} — click to open" style="display:inline-flex; align-items:center; gap:4px; ${bgStyle} padding:2px 8px; border-radius:12px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer; font-weight:500;">${isRelatedTo ? '🔀 ' : ''}📁 ${escHtml(linkedProj.name || title)} ↗</span>`;
                         }
-                        const safeRawId = rawId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                        return `<span class="facet-lineage-chip" onclick="facetSearch.filterByLineageId('${safeRawId}')" title="${roleHint}: Filter table for '${escAttr(rawId)}'" style="display:inline-flex; align-items:center; gap:4px; ${bgStyle} padding:2px 8px; border-radius:12px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">${isDerivedFrom ? '⚓' : '🔀'} ${escHtml(title)}${note ? ` <em style="opacity:0.8;">(${escHtml(note)})</em>` : ''} 🔍</span>`;
+                        return `<span class="facet-lineage-chip" data-mf-action="filter-lineage" data-mf-query="${escAttr(rawId)}" title="${roleHint}: Filter table for '${escAttr(rawId)}'" style="display:inline-flex; align-items:center; gap:4px; ${bgStyle} padding:2px 8px; border-radius:12px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">${isDerivedFrom ? '⚓' : '🔀'} ${escHtml(title)}${note ? ` <em style="opacity:0.8;">(${escHtml(note)})</em>` : ''} 🔍</span>`;
                     }).join(' ');
                 }
             } else if (isIdAnchor) {
                 const rawAnchor = String(displayValue).trim();
-                const safeAnchor = rawAnchor.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                displayValue = `<span class="facet-lineage-chip" onclick="facetSearch.filterByLineageId('${safeAnchor}')" title="Own / Internal ID: Filter table for '${escAttr(rawAnchor)}'" style="display:inline-flex; align-items:center; gap:4px; background:rgba(245,158,11,0.18); border:1px solid rgba(245,158,11,0.42); color:#fbbf24; padding:2px 8px; border-radius:12px; font-size:0.78rem; cursor:pointer; font-weight:500;">⚓ ${escHtml(rawAnchor)} 🔍</span>`;
+                displayValue = `<span class="facet-lineage-chip" data-mf-action="filter-lineage" data-mf-query="${escAttr(rawAnchor)}" title="Own / Internal ID: Filter table for '${escAttr(rawAnchor)}'" style="display:inline-flex; align-items:center; gap:4px; background:rgba(245,158,11,0.18); border:1px solid rgba(245,158,11,0.42); color:#fbbf24; padding:2px 8px; border-radius:12px; font-size:0.78rem; cursor:pointer; font-weight:500;">⚓ ${escHtml(rawAnchor)} 🔍</span>`;
             } else if (isTags) {
                 let items = [];
                 if (Array.isArray(displayValue)) {
@@ -4290,13 +4364,11 @@ const facetSearch = {
                         const rawTag = typeof tag === 'object' && tag !== null ? (tag.name || tag.id || '') : String(tag || '').trim();
                         const tagStr = rawTag.replace(/^#+/, '').trim();
                         if (!tagStr) return '';
-                        const safeTag = tagStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                        return `<span class="facet-tag-chip" onclick="facetSearch.filterByLineageId('${safeTag}')" title="Filter table by tag: '${escAttr(tagStr)}'" style="display:inline-flex; align-items:center; gap:4px; background:rgba(13,148,136,0.18); border:1px solid rgba(13,148,136,0.4); color:#2dd4bf; padding:2px 8px; border-radius:12px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">🏷️ ${escHtml(tagStr)}</span>`;
+                        return `<span class="facet-tag-chip" data-mf-action="filter-lineage" data-mf-query="${escAttr(tagStr)}" title="Filter table by tag: '${escAttr(tagStr)}'" style="display:inline-flex; align-items:center; gap:4px; background:rgba(13,148,136,0.18); border:1px solid rgba(13,148,136,0.4); color:#2dd4bf; padding:2px 8px; border-radius:12px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">🏷️ ${escHtml(tagStr)}</span>`;
                     }).filter(Boolean).join(' ');
                 }
             } else if (type === 'url' || (typeof displayValue === 'string' && (displayValue.startsWith('http://') || displayValue.startsWith('https://')))) {
-                const safeUrl = String(displayValue).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                displayValue = `<a href="#" onclick="event.preventDefault(); window.electronAPI.openExternal('${safeUrl}')" style="color: #34d399; text-decoration: underline; word-break: break-all; display: inline-flex; align-items: center; gap: 4px;"><span>${escHtml(displayValue)}</span> <span style="font-size:0.8rem;">↗</span></a>`;
+                displayValue = `<a href="#" data-mf-action="open-external" data-mf-url="${escAttr(displayValue)}" style="color: #34d399; text-decoration: underline; word-break: break-all; display: inline-flex; align-items: center; gap: 4px;"><span>${escHtml(displayValue)}</span> <span style="font-size:0.8rem;">↗</span></a>`;
             } else if (Array.isArray(displayValue)) {
                 if (displayValue.length === 0) {
                     displayValue = '<em style="color: #6c7086;">Empty</em>';
@@ -4307,20 +4379,16 @@ const facetSearch = {
                             const note = item.relation_note || item.anchor || '';
                             const linkedProj = this._resolveProjectByRef(item.id || item.name);
                             if (linkedProj && linkedProj.path) {
-                                const safePath = linkedProj.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                                return `<span class="facet-lineage-chip" onclick="facetSearch.selectAndInspectProjectByPath('${safePath}')" title="Open project: ${escAttr(linkedProj.name)} (${escAttr(title)})" style="display:inline-flex; align-items:center; gap:4px; background:rgba(139,92,246,0.18); border:1px solid rgba(139,92,246,0.35); color:#c4b5fd; padding:1px 7px; border-radius:10px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">📁 ${escHtml(linkedProj.name || title)}${note ? ` <em>(${escHtml(note)})</em>` : ''} ↗</span>`;
+                                return `<span class="facet-lineage-chip" data-mf-action="inspect-project" data-mf-path="${escAttr(linkedProj.path)}" title="Open project: ${escAttr(linkedProj.name)} (${escAttr(title)})" style="display:inline-flex; align-items:center; gap:4px; background:rgba(139,92,246,0.18); border:1px solid rgba(139,92,246,0.35); color:#c4b5fd; padding:1px 7px; border-radius:10px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">📁 ${escHtml(linkedProj.name || title)}${note ? ` <em>(${escHtml(note)})</em>` : ''} ↗</span>`;
                             }
-                            const safeTitle = String(title).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                            return `<span onclick="facetSearch.filterByLineageId('${safeTitle}')" title="Filter table by '${escAttr(title)}'" style="display:inline-block; background:rgba(139,92,246,0.18); border:1px solid rgba(139,92,246,0.35); padding:1px 6px; border-radius:10px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">${escHtml(title)}${note ? ` <em style="color:#c4b5fd;">(${escHtml(note)})</em>` : ''} 🔍</span>`;
+                            return `<span data-mf-action="filter-lineage" data-mf-query="${escAttr(title)}" title="Filter table by '${escAttr(title)}'" style="display:inline-block; background:rgba(139,92,246,0.18); border:1px solid rgba(139,92,246,0.35); padding:1px 6px; border-radius:10px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">${escHtml(title)}${note ? ` <em style="color:#c4b5fd;">(${escHtml(note)})</em>` : ''} 🔍</span>`;
                         }
                         const itemStr = String(item || '').trim();
                         const linkedProj = this._resolveProjectByRef(itemStr);
                         if (linkedProj && linkedProj.path && linkedProj.path !== project.path) {
-                            const safePath = linkedProj.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                            return `<span onclick="facetSearch.selectAndInspectProjectByPath('${safePath}')" title="Open project: ${escAttr(linkedProj.name)} (${escAttr(itemStr)})" style="display:inline-block; background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.35); color:#7dd3fc; padding:1px 7px; border-radius:10px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">📁 ${escHtml(linkedProj.name || itemStr)} ↗</span>`;
+                            return `<span data-mf-action="inspect-project" data-mf-path="${escAttr(linkedProj.path)}" title="Open project: ${escAttr(linkedProj.name)} (${escAttr(itemStr)})" style="display:inline-block; background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.35); color:#7dd3fc; padding:1px 7px; border-radius:10px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">📁 ${escHtml(linkedProj.name || itemStr)} ↗</span>`;
                         }
-                        const safeItem = itemStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                        return `<span onclick="facetSearch.filterByLineageId('${safeItem}')" title="Filter table by '${escAttr(itemStr)}'" style="display:inline-block; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); padding:1px 7px; border-radius:10px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">${escHtml(itemStr)}</span>`;
+                        return `<span data-mf-action="filter-lineage" data-mf-query="${escAttr(itemStr)}" title="Filter table by '${escAttr(itemStr)}'" style="display:inline-block; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); padding:1px 7px; border-radius:10px; margin:2px 3px 2px 0; font-size:0.78rem; cursor:pointer;">${escHtml(itemStr)}</span>`;
                     }).join(' ');
                 }
             } else if (typeof displayValue === 'object') {
@@ -4339,11 +4407,10 @@ const facetSearch = {
                         const renderedInline = window.markdownLite.renderInline(rawStr);
                         const matchedProj = (!rawStr.includes('[[')) ? this._resolveProjectByRef(rawStr) : null;
                         if (matchedProj && matchedProj.path && matchedProj.path !== project.path) {
-                            const safePath = matchedProj.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                             const shownText = matchedProj.name && matchedProj.name !== rawStr.trim()
                                 ? `${escHtml(matchedProj.name)}${escHtml(unitStr)}`
                                 : `${renderedInline}${escHtml(unitStr)}`;
-                            displayValue = `${shownText} <span class="facet-lineage-chip" onclick="facetSearch.selectAndInspectProjectByPath('${safePath}')" title="Open matching project: ${escAttr(matchedProj.name)} (${escAttr(rawStr)})" style="display:inline-flex; align-items:center; gap:3px; background:rgba(56,189,248,0.18); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; padding:1px 6px; border-radius:10px; margin-left:4px; font-size:0.74rem; cursor:pointer;">↗ Open</span>`;
+                            displayValue = `${shownText} <span class="facet-lineage-chip" data-mf-action="inspect-project" data-mf-path="${escAttr(matchedProj.path)}" title="Open matching project: ${escAttr(matchedProj.name)} (${escAttr(rawStr)})" style="display:inline-flex; align-items:center; gap:3px; background:rgba(56,189,248,0.18); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; padding:1px 6px; border-radius:10px; margin-left:4px; font-size:0.74rem; cursor:pointer;">↗ Open</span>`;
                         } else {
                             displayValue = `${renderedInline}${escHtml(unitStr)}`;
                         }
@@ -4369,10 +4436,6 @@ const facetSearch = {
             const fileObj = sidecarEntry.file || {};
             const filePath = sidecarEntry.path || fileObj.path || '';
             const sidecarPath = sidecarEntry.sidecarPath || rowData._sidecarPath || '';
-            const escJsPath = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const escapedFilePath = escJsPath(filePath || sidecarPath);
-            const escapedSidecarPath = escJsPath(sidecarPath);
-            const escapedProjPath = escJsPath(project.path || '');
             const fileModStr = fileObj.modified ? new Date(fileObj.modified).toLocaleString() : (sidecarEntry.created ? new Date(sidecarEntry.created).toLocaleString() : '—');
             const flatMeta = sidecarEntry.flatMeta || {};
 
@@ -4431,32 +4494,32 @@ const facetSearch = {
             sidecarInfoHtml += renderCompactField('File Size', formatBytes(fileObj.size_bytes ?? flatMeta['File.Size']));
             sidecarInfoHtml += renderCompactField('Modified', fileModStr);
             if (fileObj.relativePath || flatMeta['File.RelativePath']) {
-                sidecarInfoHtml += renderCompactField('Relative Path', `<span style="font-family:monospace;">${fileObj.relativePath || flatMeta['File.RelativePath']}</span>`);
+                sidecarInfoHtml += renderCompactField('Relative Path', `<span style="font-family:monospace;">${escHtml(fileObj.relativePath || flatMeta['File.RelativePath'])}</span>`, true);
             }
             if (filePath) {
-                sidecarInfoHtml += renderCompactField('File Path', `<span style="font-family:monospace; font-size:0.78rem;">${filePath}</span>`);
+                sidecarInfoHtml += renderCompactField('File Path', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(filePath)}</span>`, true);
             }
             if (sidecarPath) {
-                sidecarInfoHtml += renderCompactField('Sidecar JSON Path', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(sidecarPath)}</span>`);
+                sidecarInfoHtml += renderCompactField('Sidecar JSON Path', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(sidecarPath)}</span>`, true);
             }
             if (project && project.path) {
-                sidecarInfoHtml += renderCompactField('Project Path', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(project.path)}</span>`);
+                sidecarInfoHtml += renderCompactField('Project Path', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(project.path)}</span>`, true);
             }
             const parentProjId = project.projectId || project.metafold_project_id || (project.metadata && project.metadata.metafold_project_id) || '';
             if (parentProjId) {
-                sidecarInfoHtml += renderCompactField('Project ID', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(parentProjId)}</span> <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${escAttr(parentProjId)}" style="padding: 0 4px; font-size: 0.65rem;" title="Copy Project ID">📋</button>`);
+                sidecarInfoHtml += renderCompactField('Project ID', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(parentProjId)}</span> <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${escAttr(parentProjId)}" style="padding: 0 4px; font-size: 0.65rem;" title="Copy Project ID">📋</button>`, true);
             }
             if (sidecarEntry.sidecar_id) {
-                sidecarInfoHtml += renderCompactField('Sidecar ID', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(sidecarEntry.sidecar_id)}</span>`);
+                sidecarInfoHtml += renderCompactField('Sidecar ID', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(sidecarEntry.sidecar_id)}</span>`, true);
             }
             if (sidecarEntry.generated_at) {
-                sidecarInfoHtml += renderCompactField('Generated At', escHtml(new Date(sidecarEntry.generated_at).toLocaleString()));
+                sidecarInfoHtml += renderCompactField('Generated At', new Date(sidecarEntry.generated_at).toLocaleString());
             }
             if (sidecarEntry.generator) {
-                sidecarInfoHtml += renderCompactField('Generator', `${escHtml(sidecarEntry.generator)}${sidecarEntry.metafold_version ? ` (v${escHtml(sidecarEntry.metafold_version)})` : ''}`);
+                sidecarInfoHtml += renderCompactField('Generator', `${sidecarEntry.generator}${sidecarEntry.metafold_version ? ` (v${sidecarEntry.metafold_version})` : ''}`);
             }
             if (Array.isArray(sidecarEntry.inherited_from_summary) && sidecarEntry.inherited_from_summary.length > 0) {
-                const levelsStr = sidecarEntry.inherited_from_summary.map(lvl => `${escHtml(lvl.folder || `Level ${lvl.level}`)}`).join(' → ');
+                const levelsStr = sidecarEntry.inherited_from_summary.map(lvl => `${lvl.folder || `Level ${lvl.level}`}`).join(' → ');
                 sidecarInfoHtml += renderCompactField('Inherited Levels (ISA)', levelsStr);
             }
 
@@ -4476,15 +4539,15 @@ const facetSearch = {
                 <!-- Quick File & Sidecar Actions -->
                 <div class="facet-quick-actions" style="margin-bottom: 12px;">
                     ${(filePath || sidecarPath) ? `
-                    <button class="facet-detail-action-btn facet-action-folder" onclick="window.electronAPI.showItemInFolder('${escapedFilePath}')" title="Show and highlight file in Explorer">
+                    <button class="facet-detail-action-btn facet-action-folder" data-mf-action="show-in-folder" data-mf-path="${escAttr(filePath || sidecarPath)}" title="Show and highlight file in Explorer">
                         <span class="btn-icon">📂</span> Show in Explorer
                     </button>` : ''}
                     ${sidecarPath ? `
-                    <button class="facet-detail-action-btn facet-action-edit" onclick="window.electronAPI.openFile('${escapedSidecarPath}')" title="Open Sidecar JSON (${escapedSidecarPath})">
+                    <button class="facet-detail-action-btn facet-action-edit" data-mf-action="open-file" data-mf-path="${escAttr(sidecarPath)}" title="Open Sidecar JSON (${escAttr(sidecarPath)})">
                         <span class="btn-icon">📄</span> Open Sidecar JSON
                     </button>` : ''}
                     ${project && project.path ? `
-                    <button class="facet-detail-action-btn facet-action-folder" onclick="facetSearch.selectAndInspectProjectByPath('${escapedProjPath}')" title="Switch to parent project details">
+                    <button class="facet-detail-action-btn facet-action-folder" data-mf-action="inspect-project" data-mf-path="${escAttr(project.path)}" title="Switch to parent project details">
                         <span class="btn-icon">📁</span> Project Details
                     </button>` : ''}
                 </div>
@@ -4528,9 +4591,8 @@ const facetSearch = {
         // ═══════════════════════════════════════════════════════════════════════
         // VIEW B: PROJECT ROW
         // ═══════════════════════════════════════════════════════════════════════
-        const escJs = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-        const escapedPath = escJs(project.path || '');
-        const escapedName = escJs(project.name || 'Project');
+        const projectPathAttr = escAttr(project.path || '');
+        const projectNameAttr = escAttr(project.name || 'Project');
         const createdStr = project.created ? new Date(project.created).toLocaleString() : '—';
 
         // Collect all links (derived_from, downstream, related_to, [[note mentions]]), tags, and note URLs/paths
@@ -4566,22 +4628,20 @@ const facetSearch = {
                     const targetPath = item.sourcePath || '';
                     const canOpen = Boolean(targetPath);
                     const filterQuery = item.id || item.name || '';
-                    const safeSrcPath = targetPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                    const safeFilterQuery = String(filterQuery).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                    const rowClickAction = canOpen
-                        ? `facetSearch.selectAndInspectProjectByPath('${safeSrcPath}')`
-                        : `facetSearch.filterByLineageId('${safeFilterQuery}')`;
+                    const rowActionAttrs = canOpen
+                        ? `data-mf-action="inspect-project" data-mf-path="${escAttr(targetPath)}"`
+                        : `data-mf-action="filter-lineage" data-mf-query="${escAttr(filterQuery)}"`;
 
                     lineageBodyHtml += `
-                        <div class="facet-lineage-link-item" onclick="${rowClickAction}" title="${canOpen ? `Parent project (${targetPath})` : `Filter by '${escAttr(filterQuery)}'`}">
+                        <div class="facet-lineage-link-item" ${rowActionAttrs} title="${canOpen ? `Parent project (${escAttr(targetPath)})` : `Filter by '${escAttr(filterQuery)}'`}">
                             <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                 <strong>${canOpen ? '📁' : '⚓'} ${escHtml(item.name)}</strong>
                                 ${item.id && item.id !== item.name ? `<span style="color:#9ca3af; font-size:0.74rem; margin-left:6px;">(ID: ${escHtml(item.id)})</span>` : ''}
                                 ${!canOpen ? `<span style="color:#9ca3af; font-size:0.72rem; margin-left:4px;">(External ID)</span>` : ''}
                             </div>
                             <span class="facet-lineage-actions">
-                                <span class="facet-lineage-action-btn filter-btn" onclick="event.stopPropagation(); facetSearch.filterByLineageId('${safeFilterQuery}')" title="Filter table for '${escAttr(filterQuery)}'">🔍 Filter</span>
-                                ${canOpen ? `<span class="facet-lineage-action-btn open-btn" onclick="event.stopPropagation(); facetSearch.selectAndInspectProjectByPath('${safeSrcPath}')" title="Open / inspect project '${escAttr(item.name)}'">↗ Open</span>` : ''}
+                                <span class="facet-lineage-action-btn filter-btn" data-mf-action="filter-lineage" data-mf-query="${escAttr(filterQuery)}" data-mf-stop-prop="1" title="Filter table for '${escAttr(filterQuery)}'">🔍 Filter</span>
+                                ${canOpen ? `<span class="facet-lineage-action-btn open-btn" data-mf-action="inspect-project" data-mf-path="${escAttr(targetPath)}" data-mf-stop-prop="1" title="Open / inspect project '${escAttr(item.name)}'">↗ Open</span>` : ''}
                             </span>
                         </div>
                     `;
@@ -4593,19 +4653,20 @@ const facetSearch = {
                 downstreamProjects.forEach(({ project: childProj, viaId }) => {
                     const targetPath = childProj.path || '';
                     const canOpen = Boolean(targetPath);
-                    const safeChildPath = targetPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                     const filterQuery = childProj.name || viaId || '';
-                    const safeFilterQuery = String(filterQuery).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    const rowActionAttrs = canOpen
+                        ? `data-mf-action="inspect-project" data-mf-path="${escAttr(targetPath)}"`
+                        : `data-mf-action="filter-lineage" data-mf-query="${escAttr(filterQuery)}"`;
 
                     lineageBodyHtml += `
-                        <div class="facet-lineage-link-item" onclick="${canOpen ? `facetSearch.selectAndInspectProjectByPath('${safeChildPath}')` : `facetSearch.filterByLineageId('${safeFilterQuery}')`}" title="Derived child project (${targetPath})">
+                        <div class="facet-lineage-link-item" ${rowActionAttrs} title="Derived child project (${escAttr(targetPath)})">
                             <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                 <strong>📁 ${escHtml(childProj.name)}</strong>
                                 ${viaId && viaId !== project.name ? `<span style="color:#9ca3af; font-size:0.74rem; margin-left:6px;">(via ${escHtml(viaId)})</span>` : ''}
                             </div>
                             <span class="facet-lineage-actions">
-                                <span class="facet-lineage-action-btn filter-btn" onclick="event.stopPropagation(); facetSearch.filterByLineageId('${safeFilterQuery}')" title="Filter table by '${escAttr(filterQuery)}'">🔍 Filter</span>
-                                ${canOpen ? `<span class="facet-lineage-action-btn open-btn" onclick="event.stopPropagation(); facetSearch.selectAndInspectProjectByPath('${safeChildPath}')" title="Open / inspect derived project '${escAttr(childProj.name)}'">↘ Open</span>` : ''}
+                                <span class="facet-lineage-action-btn filter-btn" data-mf-action="filter-lineage" data-mf-query="${escAttr(filterQuery)}" data-mf-stop-prop="1" title="Filter table by '${escAttr(filterQuery)}'">🔍 Filter</span>
+                                ${canOpen ? `<span class="facet-lineage-action-btn open-btn" data-mf-action="inspect-project" data-mf-path="${escAttr(targetPath)}" data-mf-stop-prop="1" title="Open / inspect derived project '${escAttr(childProj.name)}'">↘ Open</span>` : ''}
                             </span>
                         </div>
                     `;
@@ -4617,22 +4678,20 @@ const facetSearch = {
                 relatedItems.forEach(item => {
                     const targetPath = item.sourcePath || '';
                     const canOpen = Boolean(targetPath);
-                    const safeTargetPath = targetPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                     const filterQuery = item.id || item.name || '';
-                    const safeFilterQuery = String(filterQuery).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                    const rowClickAction = canOpen
-                        ? `facetSearch.selectAndInspectProjectByPath('${safeTargetPath}')`
-                        : `facetSearch.filterByLineageId('${safeFilterQuery}')`;
+                    const rowActionAttrs = canOpen
+                        ? `data-mf-action="inspect-project" data-mf-path="${escAttr(targetPath)}"`
+                        : `data-mf-action="filter-lineage" data-mf-query="${escAttr(filterQuery)}"`;
 
                     lineageBodyHtml += `
-                        <div class="facet-lineage-link-item" onclick="${rowClickAction}" title="${canOpen ? `Related project (${targetPath})` : `Filter table by '${escAttr(filterQuery)}'`}">
+                        <div class="facet-lineage-link-item" ${rowActionAttrs} title="${canOpen ? `Related project (${escAttr(targetPath)})` : `Filter table by '${escAttr(filterQuery)}'`}">
                             <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px;">
                                 <strong>${canOpen ? '📁' : '🔀'} ${escHtml(item.name)}</strong>
                                 <span style="font-size: 0.68rem; color: #7dd3fc; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); padding: 0 5px; border-radius: 8px; flex-shrink: 0;">${escHtml(item.originLabel)}</span>
                             </div>
                             <span class="facet-lineage-actions">
-                                <span class="facet-lineage-action-btn filter-btn" onclick="event.stopPropagation(); facetSearch.filterByLineageId('${safeFilterQuery}')" title="Filter table for '${escAttr(filterQuery)}'">🔍 Filter</span>
-                                ${canOpen ? `<span class="facet-lineage-action-btn open-btn" onclick="event.stopPropagation(); facetSearch.selectAndInspectProjectByPath('${safeTargetPath}')" title="Open / inspect project '${escAttr(item.name)}'">↗ Open</span>` : ''}
+                                <span class="facet-lineage-action-btn filter-btn" data-mf-action="filter-lineage" data-mf-query="${escAttr(filterQuery)}" data-mf-stop-prop="1" title="Filter table for '${escAttr(filterQuery)}'">🔍 Filter</span>
+                                ${canOpen ? `<span class="facet-lineage-action-btn open-btn" data-mf-action="inspect-project" data-mf-path="${escAttr(targetPath)}" data-mf-stop-prop="1" title="Open / inspect project '${escAttr(item.name)}'">↗ Open</span>` : ''}
                             </span>
                         </div>
                     `;
@@ -4643,9 +4702,8 @@ const facetSearch = {
                 lineageBodyHtml += `<div style="font-size: 0.74rem; font-weight: 600; color: #2dd4bf; text-transform: uppercase; letter-spacing: 0.03em; margin-top: ${(totalUpstreamCount + totalDownstreamCount + totalRelatedCount) > 0 ? '6px' : '0'};">🏷️ Tags (${totalTagsCount})</div>`;
                 lineageBodyHtml += `<div style="display: flex; flex-wrap: wrap; gap: 5px;">`;
                 tags.forEach(({ tag }) => {
-                    const safeTag = tag.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                     lineageBodyHtml += `
-                        <span class="facet-tag-chip" onclick="facetSearch.filterByLineageId('${safeTag}')" title="Filter table by tag #${escAttr(tag)}" style="display:inline-flex; align-items:center; gap:4px; background:rgba(13,148,136,0.18); border:1px solid rgba(13,148,136,0.42); color:#2dd4bf; padding:2px 9px; border-radius:12px; font-size:0.78rem; cursor:pointer;">🏷️ #${escHtml(tag)}</span>
+                        <span class="facet-tag-chip" data-mf-action="filter-lineage" data-mf-query="${escAttr(tag)}" title="Filter table by tag #${escAttr(tag)}" style="display:inline-flex; align-items:center; gap:4px; background:rgba(13,148,136,0.18); border:1px solid rgba(13,148,136,0.42); color:#2dd4bf; padding:2px 9px; border-radius:12px; font-size:0.78rem; cursor:pointer;">🏷️ #${escHtml(tag)}</span>
                     `;
                 });
                 lineageBodyHtml += `</div>`;
@@ -4678,13 +4736,13 @@ const facetSearch = {
         // Subtle, compact export & visualize bar inside the right-hand Lineage section
         lineageBodyHtml += `
             <div style="display: flex; gap: 6px; margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(139, 92, 246, 0.18); flex-wrap: wrap;">
-                <button class="btn btn-primary" style="flex: 1; font-size: 0.74rem; padding: 4px 8px; background: rgba(139, 92, 246, 0.28); border: 1px solid rgba(139, 92, 246, 0.55); color: #ede9fe;" onclick="facetSearch.visualizeProjectLineage('${escapedPath}')" title="Open interactive clickable Mermaid Lineage Graph focused on this project">
+                <button class="btn btn-primary" style="flex: 1; font-size: 0.74rem; padding: 4px 8px; background: rgba(139, 92, 246, 0.28); border: 1px solid rgba(139, 92, 246, 0.55); color: #ede9fe;" data-mf-action="visualize-lineage" data-mf-path="${projectPathAttr}" title="Open interactive clickable Mermaid Lineage Graph focused on this project">
                     🕸️ View Lineage
                 </button>
-                <button class="btn btn-secondary" style="flex: 1; font-size: 0.74rem; padding: 4px 8px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.32); color: #6ee7b7;" onclick="window.roCrateManager.exportLineageRoCrate('${escapedPath}')" title="Export this project &amp; its lineage as a FAIR RO-Crate (Direct vs. Full Graph &amp; Metadata vs. Harvest)">
+                <button class="btn btn-secondary" style="flex: 1; font-size: 0.74rem; padding: 4px 8px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.32); color: #6ee7b7;" data-mf-action="export-rocrate" data-mf-path="${projectPathAttr}" title="Export this project &amp; its lineage as a FAIR RO-Crate (Direct vs. Full Graph &amp; Metadata vs. Harvest)">
                     📦 RO-Crate...
                 </button>
-                <button class="btn btn-secondary" style="flex: 1; font-size: 0.74rem; padding: 4px 8px; background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.32); color: #c4b5fd;" onclick="window.exportLineage('${escapedPath}')" title="Export Lineage (HTML/JSON) for this project (Direct vs. Full Graph &amp; Metadata vs. Harvest)">
+                <button class="btn btn-secondary" style="flex: 1; font-size: 0.74rem; padding: 4px 8px; background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.32); color: #c4b5fd;" data-mf-action="export-lineage" data-mf-path="${projectPathAttr}" title="Export Lineage (HTML/JSON) for this project (Direct vs. Full Graph &amp; Metadata vs. Harvest)">
                     🌐 Export...
                 </button>
             </div>
@@ -4696,18 +4754,18 @@ const facetSearch = {
         if (sidecarList.length > 0) {
             let itemsHtml = '';
             sidecarList.forEach(sc => {
-                const scIdSafe = String(sc.id || sc.path || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                const scFileSafe = String(sc.path || sc.sidecarPath || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                const scJsonSafe = String(sc.sidecarPath || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                const scIdAttr = escAttr(sc.id || sc.path || '');
+                const scFilePath = sc.path || sc.sidecarPath || '';
+                const scJsonPath = sc.sidecarPath || '';
 
                 itemsHtml += `
-                    <div class="facet-lineage-link-item" onclick="facetSearch.inspectSidecarById('${escapedPath}', '${scIdSafe}')" title="Click to inspect sidecar metadata for '${sc.name}'">
+                    <div class="facet-lineage-link-item" data-mf-action="inspect-sidecar" data-mf-path="${projectPathAttr}" data-mf-sidecar-id="${scIdAttr}" title="Click to inspect sidecar metadata for '${escAttr(sc.name)}'">
                         <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                            <strong>📄 ${sc.name}</strong>
+                            <strong>📄 ${escHtml(sc.name)}</strong>
                         </div>
                         <span class="facet-lineage-actions">
-                            ${scFileSafe ? `<span class="facet-lineage-action-btn open-btn" onclick="event.stopPropagation(); window.electronAPI.showItemInFolder('${scFileSafe}')" title="Show file in Explorer">📁</span>` : ''}
-                            ${scJsonSafe ? `<span class="facet-lineage-action-btn filter-btn" onclick="event.stopPropagation(); window.electronAPI.openFile('${scJsonSafe}')" title="Open Sidecar JSON">📄</span>` : ''}
+                            ${scFilePath ? `<span class="facet-lineage-action-btn open-btn" data-mf-action="show-in-folder" data-mf-path="${escAttr(scFilePath)}" data-mf-stop-prop="1" title="Show file in Explorer">📁</span>` : ''}
+                            ${scJsonPath ? `<span class="facet-lineage-action-btn filter-btn" data-mf-action="open-file" data-mf-path="${escAttr(scJsonPath)}" data-mf-stop-prop="1" title="Open Sidecar JSON">📄</span>` : ''}
                         </span>
                     </div>
                 `;
@@ -4736,20 +4794,20 @@ const facetSearch = {
 
         let html = `
             <div style="margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid rgba(139, 92, 246, 0.25);">
-                <h3 style="margin: 0 0 6px 0; color: #a78bfa; font-size: 1.1rem; word-break: break-word;">📁 ${project.name || 'Project'}</h3>
+                <h3 style="margin: 0 0 6px 0; color: #a78bfa; font-size: 1.1rem; word-break: break-word;">📁 ${escHtml(project.name || 'Project')}</h3>
                 ${projectId ? `
                 <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 0.76rem;">
                     <span style="color: #9ca3af;">Project ID:</span>
-                    <code style="font-family: monospace; background: rgba(139, 92, 246, 0.15); border: 1px solid rgba(139, 92, 246, 0.3); color: #c4b5fd; padding: 1px 6px; border-radius: 4px; font-size: 0.74rem;">${projectId}</code>
-                    <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${projectId}" style="padding: 1px 5px; font-size: 0.7rem; line-height: 1; color: #c4b5fd;" title="Copy Project ID">📋</button>
+                    <code style="font-family: monospace; background: rgba(139, 92, 246, 0.15); border: 1px solid rgba(139, 92, 246, 0.3); color: #c4b5fd; padding: 1px 6px; border-radius: 4px; font-size: 0.74rem;">${escHtml(projectId)}</code>
+                    <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${escAttr(projectId)}" style="padding: 1px 5px; font-size: 0.7rem; line-height: 1; color: #c4b5fd;" title="Copy Project ID">📋</button>
                 </div>` : ''}
-                <div style="font-size: 0.78rem; font-family: monospace; color: #9ca3af; word-break: break-all; margin-bottom: 6px;">${project.path || ''}</div>
-                <div style="font-size: 0.78rem; color: #9ca3af;">📅 Created: ${createdStr}</div>
+                <div style="font-size: 0.78rem; font-family: monospace; color: #9ca3af; word-break: break-all; margin-bottom: 6px;">${escHtml(project.path || '')}</div>
+                <div style="font-size: 0.78rem; color: #9ca3af;">📅 Created: ${escHtml(createdStr)}</div>
             </div>
 
             <!-- Quick Project Actions -->
             <div class="facet-quick-actions" style="margin-bottom: 14px;">
-                <button class="facet-detail-action-btn facet-action-folder" onclick="window.electronAPI.openFolder('${escapedPath}')" title="Open project folder in file explorer">
+                <button class="facet-detail-action-btn facet-action-folder" data-mf-action="open-folder" data-mf-path="${projectPathAttr}" title="Open project folder in file explorer">
                     <span class="btn-icon">${detailIcons.folder}</span> Open Folder
                 </button>
                 <button class="facet-detail-action-btn facet-action-edit" id="facetBtnEditMetadata" title="Edit project metadata in-place">
@@ -4763,19 +4821,19 @@ const facetSearch = {
                     <span class="btn-icon">${detailIcons.qr}</span> Label / ZPL
                 </button>` : ''}
                 ${project.hasReadme ? `
-                <button class="facet-detail-action-btn facet-action-readme" onclick="window.projectScanner.openReadme('${escapedPath}', '${escapedName}')" title="Open formatted README.html">
+                <button class="facet-detail-action-btn facet-action-readme" data-mf-action="open-readme" data-mf-path="${projectPathAttr}" data-mf-name="${projectNameAttr}" title="Open formatted README.html">
                     <span class="btn-icon">${detailIcons.readme}</span> README.html
                 </button>` : ''}
                 ${omeroUrl ? `
-                <button class="facet-detail-action-btn facet-action-omero" onclick="window.electronAPI.openExternal('${escJs(omeroUrl)}')" title="Open linked dataset in OMERO">
+                <button class="facet-detail-action-btn facet-action-omero" data-mf-action="open-external" data-mf-url="${escAttr(omeroUrl)}" title="Open linked dataset in OMERO">
                     <span class="btn-icon">${detailIcons.omero}</span> OMERO
                 </button>` : ''}
                 ${elabUrl ? `
-                <button class="facet-detail-action-btn facet-action-elab" onclick="window.electronAPI.openExternal('${escJs(elabUrl)}')" title="Open linked experiment in eLabFTW">
+                <button class="facet-detail-action-btn facet-action-elab" data-mf-action="open-external" data-mf-url="${escAttr(elabUrl)}" title="Open linked experiment in eLabFTW">
                     <span class="btn-icon">${detailIcons.elabftw}</span> eLabFTW
                 </button>` : ''}
                 ${rspaceUrl ? `
-                <button class="facet-detail-action-btn facet-action-rspace" onclick="window.electronAPI.openExternal('${escJs(rspaceUrl)}')" title="Open linked document in RSpace">
+                <button class="facet-detail-action-btn facet-action-rspace" data-mf-action="open-external" data-mf-url="${escAttr(rspaceUrl)}" title="Open linked document in RSpace">
                     <span class="btn-icon">${detailIcons.rspace}</span> RSpace
                 </button>` : ''}
             </div>
@@ -4827,10 +4885,10 @@ const facetSearch = {
                 notesLog.forEach(note => {
                     const catIcons = { general: '📝', observation: '🔍', deviation: '⚠️', retrospective: '🔁' };
                     const icon = catIcons[note.category] || '📝';
-                    const catLabel = note.category ? `${icon} ${note.category}` : '';
+                    const catLabel = note.category ? `${icon} ${escHtml(note.category)}` : '';
                     const catBadge = catLabel ? `<span style="font-size: 0.68rem; background: rgba(139, 92, 246, 0.2); color: #c4b5fd; padding: 1px 6px; border-radius: 10px; margin-right: 6px; text-transform: uppercase;">${catLabel}</span>` : '';
-                    const ts = note.timestamp ? new Date(note.timestamp).toLocaleDateString() : '';
-                    const user = note.user ? ` · ${note.user}` : '';
+                    const ts = note.timestamp ? escHtml(new Date(note.timestamp).toLocaleDateString()) : '';
+                    const user = note.user ? ` · ${escHtml(note.user)}` : '';
                     const renderedNote = window.markdownLite
                         ? window.markdownLite.render(note.text || '', { interactiveTasks: true, taskScope: `note:${note.id}` })
                         : escHtml(note.text || '');
@@ -4839,8 +4897,8 @@ const facetSearch = {
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                                 <div style="font-size: 0.7rem; color: #9ca3af;">${catBadge}${ts}${user}</div>
                                 <div style="display: flex; gap: 4px;">
-                                    <button type="button" class="btn btn-secondary btn-sm mf-btn-edit-note" data-note-id="${note.id}" style="padding: 0 4px; font-size: 0.65rem;" title="Edit Note">✏️</button>
-                                    <button type="button" class="btn btn-secondary btn-sm mf-btn-delete-note" data-note-id="${note.id}" style="padding: 0 4px; font-size: 0.65rem; color: #f87171;" title="Delete Note">🗑️</button>
+                                    <button type="button" class="btn btn-secondary btn-sm mf-btn-edit-note" data-note-id="${escAttr(note.id)}" style="padding: 0 4px; font-size: 0.65rem;" title="Edit Note">✏️</button>
+                                    <button type="button" class="btn btn-secondary btn-sm mf-btn-delete-note" data-note-id="${escAttr(note.id)}" style="padding: 0 4px; font-size: 0.65rem; color: #f87171;" title="Delete Note">🗑️</button>
                                 </div>
                             </div>
                             <div>${renderedNote}</div>
@@ -4889,9 +4947,9 @@ const facetSearch = {
                     <span><span class="accordion-arrow">▶</span>⚙️ System Information</span>
                 </summary>
                 <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 6px;">
-                    ${projectId ? renderCompactField('Project ID', `<span style="font-family:monospace; font-size:0.75rem;">${projectId}</span> <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${projectId}" style="padding: 0 4px; font-size: 0.65rem;" title="Copy Project ID">📋</button>`) : ''}
-                    ${absPath ? renderCompactField('Absolute Path', `<span style="font-family:monospace; font-size:0.75rem;">${absPath}</span>`) : ''}
-                    ${relPath ? renderCompactField('Relative Path', `<span style="font-family:monospace; font-size:0.75rem;">${relPath}</span>`) : ''}
+                    ${projectId ? renderCompactField('Project ID', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(projectId)}</span> <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${escAttr(projectId)}" style="padding: 0 4px; font-size: 0.65rem;" title="Copy Project ID">📋</button>`, true) : ''}
+                    ${absPath ? renderCompactField('Absolute Path', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(absPath)}</span>`, true) : ''}
+                    ${relPath ? renderCompactField('Relative Path', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(relPath)}</span>`, true) : ''}
                     ${sysLevel ? renderCompactField('ISA Level', sysLevel) : ''}
                     ${prevNames ? renderCompactField('Previous Names', prevNames) : ''}
                     ${modifiedStr ? renderCompactField('Last Updated', modifiedStr) : ''}
@@ -4994,7 +5052,12 @@ const facetSearch = {
 
             this._currentPreviewContext = { repoPath, ...repoContext };
 
-            const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const escHtml = (s) => String(s ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
             let html = `<h3 style="margin: 0 0 8px 0; color: #a855f7;">${escHtml(templateData.name)}</h3>`;
             const sourceRepoName = data._repoName || data.flatMeta?.repository;
             const previewUuid = templateData.uuid || data.uuid;
@@ -5026,21 +5089,21 @@ const facetSearch = {
                     if (!field) return;
 
                     if (field.type === 'group') {
-                        html += `<div style="margin-top: 14px; margin-bottom: 8px; font-weight:bold; color:#a855f7; border-bottom:1px solid rgba(168,85,247,0.3); padding-bottom:4px; font-size:0.84rem;">📁 ${field.label || fieldId}</div>`;
+                        html += `<div style="margin-top: 14px; margin-bottom: 8px; font-weight:bold; color:#a855f7; border-bottom:1px solid rgba(168,85,247,0.3); padding-bottom:4px; font-size:0.84rem;">📁 ${escHtml(field.label || fieldId)}</div>`;
                         return;
                     }
 
                     html += `<div style="margin-bottom: 10px; background: rgba(0,0,0,0.18); padding: 9px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06);">`;
-                    html += `<div style="font-weight:600; font-size:0.85rem;">${field.label || fieldId} <span style="font-size:0.72rem; color:#9ca3af; font-weight:normal; background:rgba(255,255,255,0.1); padding:2px 6px; border-radius:4px; margin-left:5px;">${field.type}</span></div>`;
+                    html += `<div style="font-weight:600; font-size:0.85rem;">${escHtml(field.label || fieldId)} <span style="font-size:0.72rem; color:#9ca3af; font-weight:normal; background:rgba(255,255,255,0.1); padding:2px 6px; border-radius:4px; margin-left:5px;">${escHtml(field.type)}</span></div>`;
 
                     if (field.description) {
-                        html += `<div style="font-size:0.8rem; color:#9ca3af; margin-top:4px;">${field.description}</div>`;
+                        html += `<div style="font-size:0.8rem; color:#9ca3af; margin-top:4px;">${escHtml(field.description)}</div>`;
                     }
 
                     if (field.options && Array.isArray(field.options)) {
                         html += `<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:4px;">`;
                         field.options.forEach(opt => {
-                            html += `<span style="font-size:0.75rem; background:rgba(124,58,237,0.2); color:#d8b4fe; border:1px solid rgba(124,58,237,0.4); padding:2px 8px; border-radius:12px;">${opt}</span>`;
+                            html += `<span style="font-size:0.75rem; background:rgba(124,58,237,0.2); color:#d8b4fe; border:1px solid rgba(124,58,237,0.4); padding:2px 8px; border-radius:12px;">${escHtml(opt)}</span>`;
                         });
                         html += `</div>`;
                     }
@@ -5058,13 +5121,16 @@ const facetSearch = {
                     html += window.templateManager.parseAndRenderFolderTree(templateData.structure);
                     html += `</div>`;
                 } else {
-                    html += `<pre style="background: rgba(0,0,0,0.18); padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-family: monospace; font-size: 0.8rem; white-space: pre-wrap; word-break: break-all;">${templateData.structure}</pre>`;
+                    html += `<pre style="background: rgba(0,0,0,0.18); padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.06); font-family: monospace; font-size: 0.8rem; white-space: pre-wrap; word-break: break-all;">${escHtml(templateData.structure)}</pre>`;
                 }
             }
 
             contentArea.innerHTML = html;
         } catch (error) {
-            contentArea.innerHTML = `<div style="color:#ef4444; padding:20px;">Error loading template details: ${error.message}</div>`;
+            const errDiv = document.createElement('div');
+            errDiv.style.cssText = 'color:#ef4444; padding:20px;';
+            errDiv.textContent = `Error loading template details: ${error?.message || String(error)}`;
+            contentArea.replaceChildren(errDiv);
         }
     },
 
