@@ -424,14 +424,27 @@ const app = {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         `;
 
-        messageDiv.innerHTML = `
-            <strong>${isError ? '⚠️' : '✅'} ${isError ? 'Error' : 'Success'}</strong><br>
-            ${message}
-            <br><br>
-            <button onclick="this.parentElement.remove()" style="background: ${isError ? '#c33' : '#363'}; color: white; border: none; padding: 0.5rem; border-radius: 4px; cursor: pointer;">
-                Close
-            </button>
-        `;
+        const titleEl = document.createElement('strong');
+        titleEl.textContent = `${isError ? '⚠️' : '✅'} ${isError ? 'Error' : 'Success'}`;
+
+        const textEl = document.createElement('span');
+        textEl.style.whiteSpace = 'pre-line';
+        textEl.textContent = String(message ?? '');
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.textContent = 'Close';
+        closeBtn.style.cssText = `background: ${isError ? '#c33' : '#363'}; color: white; border: none; padding: 0.5rem; border-radius: 4px; cursor: pointer;`;
+        closeBtn.addEventListener('click', () => messageDiv.remove());
+
+        messageDiv.append(
+            titleEl,
+            document.createElement('br'),
+            textEl,
+            document.createElement('br'),
+            document.createElement('br'),
+            closeBtn
+        );
 
         document.body.appendChild(messageDiv);
 

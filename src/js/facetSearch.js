@@ -4267,13 +4267,26 @@ const facetSearch = {
             .replace(/'/g, '&#39;');
         const escAttr = (s) => escHtml(s);
 
-        const renderCompactField = (label, val, isRawHtml = false) => {
+        const renderCompactField = (label, val) => {
             if (val === undefined || val === null || val === '') return '';
-            const safeVal = isRawHtml ? val : escHtml(val);
             return `
                 <div style="background: rgba(255,255,255,0.04); padding: 5px 9px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 4px;">
                     <div style="font-size: 0.7rem; color: #9ca3af; margin-bottom: 1px; text-transform: uppercase;">${escHtml(label)}</div>
-                    <div style="font-size: 0.84rem; color: #e5e7eb; word-break: break-word;">${safeVal}</div>
+                    <div style="font-size: 0.84rem; color: #e5e7eb; word-break: break-word;">${escHtml(val)}</div>
+                </div>
+            `;
+        };
+
+        const renderCompactMonoField = (label, val, { fontSize = '', copyTitle = '' } = {}) => {
+            if (val === undefined || val === null || val === '') return '';
+            const sizeCss = fontSize ? ` font-size:${fontSize};` : '';
+            const copyBtn = copyTitle
+                ? ` <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${escAttr(val)}" style="padding: 0 4px; font-size: 0.65rem;" title="${escAttr(copyTitle)}">📋</button>`
+                : '';
+            return `
+                <div style="background: rgba(255,255,255,0.04); padding: 5px 9px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 4px;">
+                    <div style="font-size: 0.7rem; color: #9ca3af; margin-bottom: 1px; text-transform: uppercase;">${escHtml(label)}</div>
+                    <div style="font-size: 0.84rem; color: #e5e7eb; word-break: break-word;"><span style="font-family:monospace;${sizeCss}">${escHtml(val)}</span>${copyBtn}</div>
                 </div>
             `;
         };
@@ -4494,23 +4507,23 @@ const facetSearch = {
             sidecarInfoHtml += renderCompactField('File Size', formatBytes(fileObj.size_bytes ?? flatMeta['File.Size']));
             sidecarInfoHtml += renderCompactField('Modified', fileModStr);
             if (fileObj.relativePath || flatMeta['File.RelativePath']) {
-                sidecarInfoHtml += renderCompactField('Relative Path', `<span style="font-family:monospace;">${escHtml(fileObj.relativePath || flatMeta['File.RelativePath'])}</span>`, true);
+                sidecarInfoHtml += renderCompactMonoField('Relative Path', fileObj.relativePath || flatMeta['File.RelativePath']);
             }
             if (filePath) {
-                sidecarInfoHtml += renderCompactField('File Path', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(filePath)}</span>`, true);
+                sidecarInfoHtml += renderCompactMonoField('File Path', filePath, { fontSize: '0.78rem' });
             }
             if (sidecarPath) {
-                sidecarInfoHtml += renderCompactField('Sidecar JSON Path', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(sidecarPath)}</span>`, true);
+                sidecarInfoHtml += renderCompactMonoField('Sidecar JSON Path', sidecarPath, { fontSize: '0.78rem' });
             }
             if (project && project.path) {
-                sidecarInfoHtml += renderCompactField('Project Path', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(project.path)}</span>`, true);
+                sidecarInfoHtml += renderCompactMonoField('Project Path', project.path, { fontSize: '0.78rem' });
             }
             const parentProjId = project.projectId || project.metafold_project_id || (project.metadata && project.metadata.metafold_project_id) || '';
             if (parentProjId) {
-                sidecarInfoHtml += renderCompactField('Project ID', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(parentProjId)}</span> <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${escAttr(parentProjId)}" style="padding: 0 4px; font-size: 0.65rem;" title="Copy Project ID">📋</button>`, true);
+                sidecarInfoHtml += renderCompactMonoField('Project ID', parentProjId, { fontSize: '0.75rem', copyTitle: 'Copy Project ID' });
             }
             if (sidecarEntry.sidecar_id) {
-                sidecarInfoHtml += renderCompactField('Sidecar ID', `<span style="font-family:monospace; font-size:0.78rem;">${escHtml(sidecarEntry.sidecar_id)}</span>`, true);
+                sidecarInfoHtml += renderCompactMonoField('Sidecar ID', sidecarEntry.sidecar_id, { fontSize: '0.78rem' });
             }
             if (sidecarEntry.generated_at) {
                 sidecarInfoHtml += renderCompactField('Generated At', new Date(sidecarEntry.generated_at).toLocaleString());
@@ -4947,9 +4960,9 @@ const facetSearch = {
                     <span><span class="accordion-arrow">▶</span>⚙️ System Information</span>
                 </summary>
                 <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 6px;">
-                    ${projectId ? renderCompactField('Project ID', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(projectId)}</span> <button type="button" class="btn btn-secondary btn-sm mf-copy-btn" data-copy-text="${escAttr(projectId)}" style="padding: 0 4px; font-size: 0.65rem;" title="Copy Project ID">📋</button>`, true) : ''}
-                    ${absPath ? renderCompactField('Absolute Path', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(absPath)}</span>`, true) : ''}
-                    ${relPath ? renderCompactField('Relative Path', `<span style="font-family:monospace; font-size:0.75rem;">${escHtml(relPath)}</span>`, true) : ''}
+                    ${projectId ? renderCompactMonoField('Project ID', projectId, { fontSize: '0.75rem', copyTitle: 'Copy Project ID' }) : ''}
+                    ${absPath ? renderCompactMonoField('Absolute Path', absPath, { fontSize: '0.75rem' }) : ''}
+                    ${relPath ? renderCompactMonoField('Relative Path', relPath, { fontSize: '0.75rem' }) : ''}
                     ${sysLevel ? renderCompactField('ISA Level', sysLevel) : ''}
                     ${prevNames ? renderCompactField('Previous Names', prevNames) : ''}
                     ${modifiedStr ? renderCompactField('Last Updated', modifiedStr) : ''}

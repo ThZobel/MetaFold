@@ -87,13 +87,18 @@ const appUtils = {
             return;
         }
 
-        errorMessage.innerHTML = `<strong>❌ Error!</strong><br>${message}`;
+        const errTitle = document.createElement('strong');
+        errTitle.textContent = '❌ Error!';
+        const errText = document.createElement('span');
+        errText.style.whiteSpace = 'pre-line';
+        errText.textContent = message;
+        errorMessage.replaceChildren(errTitle, document.createElement('br'), errText);
         errorMessage.style.display = 'block';
 
         // Hide after 8 seconds
         setTimeout(() => {
             errorMessage.style.display = 'none';
-            errorMessage.innerHTML = ''; // ✨ NEU: Inhalt auch löschen
+            errorMessage.textContent = ''; // ✨ NEU: Inhalt auch löschen
         }, 8000);
     },
 
@@ -135,13 +140,18 @@ const appUtils = {
             return;
         }
 
-        infoMessage.innerHTML = `<strong>ℹ️ Info:</strong><br>${message}`;
+        const infoTitle = document.createElement('strong');
+        infoTitle.textContent = 'ℹ️ Info:';
+        const infoText = document.createElement('span');
+        infoText.style.whiteSpace = 'pre-line';
+        infoText.textContent = message;
+        infoMessage.replaceChildren(infoTitle, document.createElement('br'), infoText);
         infoMessage.style.display = 'block';
 
         // Hide after 6 seconds
         setTimeout(() => {
             infoMessage.style.display = 'none';
-            infoMessage.innerHTML = ''; // ✨ NEU: Inhalt auch löschen
+            infoMessage.textContent = ''; // ✨ NEU: Inhalt auch löschen
         }, 6000);
     },
 
