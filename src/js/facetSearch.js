@@ -3965,24 +3965,27 @@ const facetSearch = {
         };
     },
 
-    // Bind all interactive links, tags, note buttons & copy buttons inside #facetRightPanelContent
+    // Bind all interactive links, tags, note buttons & copy buttons inside the given details panel container
     _bindRightPanelInteractiveElements(contentArea, project, notesLog = []) {
         if (!contentArea) return;
+        contentArea.dataset.mfProjectPath = project?.path || '';
 
-        const editMetaBtn = document.getElementById('facetBtnEditMetadata');
+        const panelOptions = { targetContentEl: contentArea };
+
+        const editMetaBtn = contentArea.querySelector('[data-mf-panel-btn="edit-metadata"], .facet-action-edit, #facetBtnEditMetadata');
         if (editMetaBtn) {
             editMetaBtn.onclick = () => {
                 if (window.projectInlineEditor) {
-                    window.projectInlineEditor.startEdit(project);
+                    window.projectInlineEditor.startEdit(project, panelOptions);
                 }
             };
         }
 
-        const addNoteBtn = document.getElementById('facetBtnAddNote');
-        const addNoteInlineBtn = document.getElementById('facetBtnAddNoteInline');
+        const addNoteBtn = contentArea.querySelector('[data-mf-panel-btn="add-note"], .facet-action-note, #facetBtnAddNote');
+        const addNoteInlineBtn = contentArea.querySelector('[data-mf-panel-btn="add-note-inline"], #facetBtnAddNoteInline');
         const openAddNote = () => {
             if (window.noteComposer) {
-                window.noteComposer.open(project);
+                window.noteComposer.open(project, panelOptions);
             }
         };
         if (addNoteBtn) addNoteBtn.onclick = openAddNote;
@@ -3993,7 +3996,7 @@ const facetSearch = {
                 window.templateQrModal.openForProject(project);
             }
         };
-        const qrBtn = document.getElementById('facetBtnProjectQr');
+        const qrBtn = contentArea.querySelector('[data-mf-panel-btn="project-qr"], .facet-action-qr, #facetBtnProjectQr');
         if (qrBtn) qrBtn.onclick = openProjectQr;
 
         contentArea.querySelectorAll('.mf-btn-edit-note').forEach(btn => {
@@ -4001,7 +4004,7 @@ const facetSearch = {
                 const noteId = btn.dataset.noteId;
                 const note = notesLog.find(n => n.id === noteId);
                 if (note && window.noteComposer) {
-                    window.noteComposer.editNote(project, note);
+                    window.noteComposer.editNote(project, note, panelOptions);
                 }
             };
         });
@@ -4009,7 +4012,7 @@ const facetSearch = {
             btn.onclick = () => {
                 const noteId = btn.dataset.noteId;
                 if (noteId && window.noteComposer) {
-                    window.noteComposer.deleteNote(project, noteId);
+                    window.noteComposer.deleteNote(project, noteId, panelOptions);
                 }
             };
         });
@@ -4823,14 +4826,14 @@ const facetSearch = {
                 <button class="facet-detail-action-btn facet-action-folder" data-mf-action="open-folder" data-mf-path="${projectPathAttr}" title="Open project folder in file explorer">
                     <span class="btn-icon">${detailIcons.folder}</span> Open Folder
                 </button>
-                <button class="facet-detail-action-btn facet-action-edit" id="facetBtnEditMetadata" title="Edit project metadata in-place">
+                <button class="facet-detail-action-btn facet-action-edit"${customContainer ? '' : ' id="facetBtnEditMetadata"'} data-mf-panel-btn="edit-metadata" title="Edit project metadata in-place">
                     <span class="btn-icon">${detailIcons.edit}</span> Edit Metadata
                 </button>
-                <button class="facet-detail-action-btn facet-action-note" id="facetBtnAddNote" title="Add a structured observation or note">
+                <button class="facet-detail-action-btn facet-action-note"${customContainer ? '' : ' id="facetBtnAddNote"'} data-mf-panel-btn="add-note" title="Add a structured observation or note">
                     <span class="btn-icon">${detailIcons.addNote}</span> Add Note
                 </button>
                 ${hasValidProjectUuid ? `
-                <button class="facet-detail-action-btn facet-action-qr" id="facetBtnProjectQr" title="Show Project QR / DataMatrix Code &amp; Label">
+                <button class="facet-detail-action-btn facet-action-qr"${customContainer ? '' : ' id="facetBtnProjectQr"'} data-mf-panel-btn="project-qr" title="Show Project QR / DataMatrix Code &amp; Label">
                     <span class="btn-icon">${detailIcons.qr}</span> Label / ZPL
                 </button>` : ''}
                 ${project.hasReadme ? `
@@ -4870,7 +4873,7 @@ const facetSearch = {
             html += `
                 <div style="display: flex; justify-content: space-between; align-items: center; margin: 14px 0 6px 0;">
                     <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: #a78bfa;">📝 Notes &amp; Observations</div>
-                    <button type="button" class="btn btn-secondary btn-sm" id="facetBtnAddNoteInline" style="padding: 1px 7px; font-size: 0.72rem; color: #34d399;">➕ Add Note</button>
+                    <button type="button" class="btn btn-secondary btn-sm"${customContainer ? '' : ' id="facetBtnAddNoteInline"'} data-mf-panel-btn="add-note-inline" style="padding: 1px 7px; font-size: 0.72rem; color: #34d399;">➕ Add Note</button>
                 </div>
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px;">
             `;
@@ -4925,7 +4928,7 @@ const facetSearch = {
             html += `
                 <div style="display: flex; justify-content: space-between; align-items: center; margin: 14px 0 6px 0;">
                     <div style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: #a78bfa;">📝 Notes &amp; Observations</div>
-                    <button type="button" class="btn btn-secondary btn-sm" id="facetBtnAddNoteInline" style="padding: 1px 7px; font-size: 0.72rem; color: #34d399;">➕ Add Note</button>
+                    <button type="button" class="btn btn-secondary btn-sm"${customContainer ? '' : ' id="facetBtnAddNoteInline"'} data-mf-panel-btn="add-note-inline" style="padding: 1px 7px; font-size: 0.72rem; color: #34d399;">➕ Add Note</button>
                 </div>
                 <div style="background: rgba(255,255,255,0.02); border: 1px dashed rgba(255,255,255,0.08); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; font-size: 0.78rem; color: #9ca3af; font-style: italic;">
                     No notes or observations documented yet.

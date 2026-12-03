@@ -412,6 +412,12 @@ async function updateProjectMetadata(projectPath, patch, options = {}, context =
                         await fs.rename(currentProjectPath, targetFolder);
                         currentProjectPath = targetFolder;
                         metadataPath = path.join(currentProjectPath, metadataFilename);
+                        if (metadata['System.ProjectAbsolutePath'] && typeof metadata['System.ProjectAbsolutePath'] === 'object') {
+                            metadata['System.ProjectAbsolutePath'].value = currentProjectPath;
+                        }
+                        if (isEnvelope && rawDoc['System.ProjectAbsolutePath'] && typeof rawDoc['System.ProjectAbsolutePath'] === 'object') {
+                            rawDoc['System.ProjectAbsolutePath'].value = currentProjectPath;
+                        }
                         changes.push({
                             field: 'ProjectFolderPath',
                             from: normProjectPath,
@@ -442,18 +448,21 @@ async function updateProjectMetadata(projectPath, patch, options = {}, context =
                 const leafKey = pathParts[pathParts.length - 1];
                 const oldVal = targetObj[leafKey];
                 const oldDisplay = oldVal && typeof oldVal === 'object' && oldVal.value !== undefined ? oldVal.value : oldVal;
+                const newDisplay = item.field.value !== undefined ? item.field.value : item.field;
+                const hasPrevDiff = oldDisplay !== undefined && JSON.stringify(oldDisplay) !== JSON.stringify(newDisplay);
 
                 targetObj[leafKey] = {
                     ...(typeof oldVal === 'object' && oldVal !== null && !Array.isArray(oldVal) ? oldVal : {}),
                     ...item.field,
+                    ...(hasPrevDiff ? { previousValue: oldDisplay } : {}),
                     isModified: true,
                     lastUpdatedBy: currentUser,
                     lastUpdatedAt: nowIso
                 };
 
-                const newDisplay = item.field.value !== undefined ? item.field.value : item.field;
                 changes.push({
                     field: pathParts.join('.'),
+                    label: item.field.label || oldVal?.label || leafKey,
                     from: oldDisplay !== undefined ? oldDisplay : null,
                     to: newDisplay,
                     op: oldVal !== undefined ? 'modified' : 'added'
@@ -608,18 +617,35 @@ async function updateProjectMetadata(projectPath, patch, options = {}, context =
         }
 
         if (changes.length > 0) {
+            const actionLabel = options.action || (patch.notes_log?.add?.length ? 'Note Added' : 'Metadata Updated');
             if (!Array.isArray(metadata.changelog)) {
                 metadata.changelog = [];
             }
             metadata.changelog.unshift({
                 timestamp: nowIso,
                 user: currentUser,
-                action: options.action || (patch.notes_log?.add?.length ? 'Note Added' : 'Metadata Updated'),
+                group: currentGroup,
+                action: actionLabel,
                 changes: changes
             });
             if (metadata.changelog.length > 100) {
                 metadata.changelog = metadata.changelog.slice(0, 100);
             }
+
+            const existingHistory = Array.isArray(metadata['System.UpdateHistory']?.value)
+                ? metadata['System.UpdateHistory'].value
+                : [];
+            existingHistory.push({
+                date: nowIso,
+                user: currentUser,
+                group: currentGroup,
+                action: actionLabel,
+                changesCount: changes.length,
+                changes: changes
+            });
+            metadata['System.UpdateHistory'] = { value: existingHistory, type: 'history' };
+            metadata['System.LastUpdatedBy'] = { value: currentUser, type: 'user' };
+            metadata['System.LastUpdatedAt'] = { value: nowIso, type: 'date' };
         }
 
         // 8. Prepare full JSON document for writing
@@ -648,7 +674,7 @@ async function updateProjectMetadata(projectPath, patch, options = {}, context =
 
         // 10. Regenerate README.html with preserved integration links
         try {
-            const resolvedLinks = await integrationLinks.resolveIntegrationLinksForProject(currentProjectPath, fullDocument);
+            const resolvedLinks = await integrationLinks.resolveIntegrationLinksForProject(currentProjectPath, fullDocument, null, finalProjectName);
             // Also write resolved links back into doc if it was missing them (recovering legacy links)
             if (integrationLinks.persistIntegrationLinksIntoDocument(fullDocument, resolvedLinks)) {
                 await atomicWriteJsonFile(metadataPath, fullDocument);
@@ -660,7 +686,11 @@ async function updateProjectMetadata(projectPath, patch, options = {}, context =
 
             if (readmeHtml) {
                 const sanitizedFinal = finalProjectName.replace(/[<>:"/\\|?*]/g, '_').trim();
-                const readmePath = path.join(currentProjectPath, `${sanitizedFinal}-README.html`);
+                const existingReadme = typeof context.findReadmeFile === 'function'
+                    ? await context.findReadmeFile(currentProjectPath, finalProjectName)
+                    : null;
+                const readmeFilename = existingReadme || `${sanitizedFinal}-README.html`;
+                const readmePath = path.join(currentProjectPath, readmeFilename);
                 await fs.writeFile(readmePath, readmeHtml, 'utf8');
                 console.log(`📄 README updated with preserved integration links: ${readmePath}`);
             }

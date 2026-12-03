@@ -859,6 +859,11 @@ const projectManager = {
                     const metadataStr = JSON.stringify(payload, null, 2);
                     const filePath = targetPath + (targetPath.includes('\\') ? '\\' : '/') + customFileName;
                     await window.electronAPI.writeFile(filePath, metadataStr);
+                    if (window.electronAPI.regenerateReadmeHtml) {
+                        await window.electronAPI.regenerateReadmeHtml(targetPath, payload, derivedProjectName).catch(err => {
+                            console.warn(`⚠️ Could not generate README.html in ${targetPath}:`, err);
+                        });
+                    }
                     const ui = window.userManager?.getCurrentUserInfo?.() || { username: 'default' };
                     if (window.electronAPI.upsertUserIndexProject) {
                         await window.electronAPI.upsertUserIndexProject(targetPath, null, ui).catch(() => { });

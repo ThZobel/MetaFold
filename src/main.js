@@ -1116,21 +1116,34 @@ ipcMain.handle('create-project', async (event, basePath, projectName, structure,
                         // Check if newField has a meaningful value
                         const hasNewValue = newField.value !== undefined && newField.value !== null &&
                             (Array.isArray(newField.value) ? newField.value.length > 0 : newField.value !== '');
-                        if (!hasNewValue) {
-                            return; // Keep existing value if user left new field empty
-                        }
-
                         const oldField = (oldFieldTarget && oldFieldTarget[key])
                             || targetContainer[key]
                             || (recordChanges && existingMetadata.extra_fields?.[key])
                             || (recordChanges && existingMetadata.metadata?.[key]);
+                        const oldValue = oldField ? oldField.value : undefined;
+                        const oldHasValue = oldValue !== undefined && oldValue !== null &&
+                            (Array.isArray(oldValue) ? oldValue.length > 0 : oldValue !== '');
+
+                        if (!hasNewValue) {
+                            if (options.extendMode === 'edit' && oldField && oldHasValue) {
+                                delete targetContainer[key];
+                                if (recordChanges) {
+                                    extendChanges.push({
+                                        field: fieldPath,
+                                        label: newField.label || oldField.label || key,
+                                        from: oldValue,
+                                        to: null,
+                                        op: 'removed'
+                                    });
+                                }
+                            }
+                            return; // In extend mode, keep existing value if user left new field empty
+                        }
+
                         let isUpdated = false;
                         let isModified = false;
                         let isAdded = false;
                         let mergedValue = newField.value;
-                        const oldValue = oldField ? oldField.value : undefined;
-                        const oldHasValue = oldValue !== undefined && oldValue !== null &&
-                            (Array.isArray(oldValue) ? oldValue.length > 0 : oldValue !== '');
 
                         if (!oldField || !oldHasValue) {
                             isUpdated = true;
@@ -1243,26 +1256,52 @@ ipcMain.handle('create-project', async (event, basePath, projectName, structure,
                         mergeField(mergedMetadata, key, newField, existingMetadata, true);
                     });
 
-                    // Preserve or update notes_markdown non-destructively
-                    if (typeof enhancedMetadata.notes_markdown === 'string' &&
-                        enhancedMetadata.notes_markdown.trim() !== '' &&
-                        enhancedMetadata.notes_markdown !== existingMetadata.notes_markdown) {
+                    // Preserve or update notes_markdown (allow clearing in explicit edit mode)
+                    if (typeof enhancedMetadata.notes_markdown === 'string') {
                         const prevNotes = existingMetadata.notes_markdown || '';
-                        mergedMetadata.notes_markdown = enhancedMetadata.notes_markdown;
-                        extendChanges.push({
-                            field: 'notes_markdown',
-                            label: 'Notes (Markdown)',
-                            from: prevNotes.slice(0, 100),
-                            to: enhancedMetadata.notes_markdown.slice(0, 100),
-                            op: prevNotes ? 'modified' : 'added'
-                        });
+                        const nextNotes = enhancedMetadata.notes_markdown;
+                        const allowNotesUpdate = options.extendMode === 'edit'
+                            ? nextNotes !== prevNotes
+                            : (nextNotes.trim() !== '' && nextNotes !== prevNotes);
+                        if (allowNotesUpdate) {
+                            if (nextNotes.trim() === '' && options.extendMode === 'edit') {
+                                delete mergedMetadata.notes_markdown;
+                            } else {
+                                mergedMetadata.notes_markdown = nextNotes;
+                            }
+                            extendChanges.push({
+                                field: 'notes_markdown',
+                                label: 'Notes (Markdown)',
+                                from: prevNotes ? prevNotes.slice(0, 100) : null,
+                                to: nextNotes.trim() !== '' ? nextNotes.slice(0, 100) : null,
+                                op: !prevNotes ? 'added' : (nextNotes.trim() === '' ? 'removed' : 'modified')
+                            });
+                        }
                     }
 
                     // Keep system keys & original authorship updated without losing provenance
                     mergedMetadata.schemaVersion = metafoldSchema.SCHEMA_VERSION;
                     mergedMetadata.schemaType = metafoldSchema.SCHEMA_TYPES.PROJECT_METADATA;
                     mergedMetadata.provenance = existingMetadata.provenance || enhancedMetadata.provenance;
-                    if (enhancedMetadata.projectName) mergedMetadata.projectName = enhancedMetadata.projectName;
+                    if (enhancedMetadata.projectName) {
+                        const prevProjectName = existingMetadata.projectName;
+                        if (options.extendMode === 'edit' && prevProjectName && enhancedMetadata.projectName !== prevProjectName) {
+                            if (!Array.isArray(mergedMetadata.previous_names)) {
+                                mergedMetadata.previous_names = [];
+                            }
+                            if (!mergedMetadata.previous_names.includes(prevProjectName)) {
+                                mergedMetadata.previous_names.push(prevProjectName);
+                            }
+                            extendChanges.push({
+                                field: 'projectName',
+                                label: 'Project Name',
+                                from: prevProjectName,
+                                to: enhancedMetadata.projectName,
+                                op: 'renamed'
+                            });
+                        }
+                        mergedMetadata.projectName = enhancedMetadata.projectName;
+                    }
                     mergedMetadata.created_at = existingMetadata.created_at || enhancedMetadata.created_at || nowIso;
                     mergedMetadata.updated_at = nowIso;
                     if (enhancedMetadata.template && !existingMetadata.template) {
@@ -1399,7 +1438,12 @@ ipcMain.handle('create-project', async (event, basePath, projectName, structure,
             // Erstelle/Aktualisiere README.html mit enhanced Metadaten & Integration Links
             const readmeHtml = generateReadmeHtmlWithMetadata(enhancedMetadata, projectName, null, null, { integrationLinks: resolvedLinks });
             const sanitizedReadmeProj = projectName ? projectName.replace(/[<>:"/\\|?*]/g, '_').trim() : 'Project';
-            const existingReadme = isStandaloneNewFile ? null : await findReadmeFile(projectPath, projectName);
+            const filePrefixName = metadataFilename && metadataFilename.toLowerCase().endsWith('-metadata.json')
+                ? metadataFilename.slice(0, -'-metadata.json'.length)
+                : null;
+            const existingReadme = isStandaloneNewFile
+                ? null
+                : (await findReadmeFile(projectPath, projectName) || (filePrefixName && filePrefixName !== projectName ? await findReadmeFile(projectPath, filePrefixName) : null));
             const readmeFilename = existingReadme || `${sanitizedReadmeProj}-README.html`;
             const readmePath = path.join(projectPath, readmeFilename);
             await fs.writeFile(readmePath, readmeHtml, 'utf8');
@@ -1813,7 +1857,7 @@ ipcMain.handle('regenerate-readme-html', async (event, projectPath, metadata, pr
             ? projectName.replace(/[<>:"/\\|?*]/g, '_').trim()
             : 'Project';
 
-        const existingReadme = await findReadmeFile(projectPath);
+        const existingReadme = await findReadmeFile(projectPath, projectName);
         const readmeFilename = existingReadme || `${sanitizedProjectName}-README.html`;
         const readmePath = path.join(projectPath, readmeFilename);
 
@@ -2753,7 +2797,9 @@ ipcMain.handle('upsert-user-index-project', async (event, projectPath, basePath 
 // Update project metadata, notes, changelog, history, README & user index
 const projectMetadataStore = createProjectMetadataStore({
     generateReadmeHtmlWithMetadata,
-    upsertSingleProjectInUserIndex
+    upsertSingleProjectInUserIndex,
+    findReadmeFile,
+    parseMetaFoldProject
 });
 
 ipcMain.handle('update-project-metadata', async (event, projectPath, patch, options = {}) => {
@@ -5558,16 +5604,125 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
                     box-shadow: none;
                 }
             }
+
+            .mf-md {
+                color: #e5e7eb;
+                font-size: 0.96rem;
+                line-height: 1.65;
+            }
+            .mf-md-p { margin: 0 0 10px 0; }
+            .mf-md-p:last-child { margin-bottom: 0; }
+            .mf-md-h { color: #c084fc; margin: 14px 0 8px 0; font-weight: 600; }
+            .mf-md-list { margin: 6px 0 10px 22px; }
+            .mf-md-task { list-style: none; margin-left: -18px; }
+            .mf-md-task.done span { text-decoration: line-through; opacity: 0.7; }
+            .mf-md-code {
+                background: rgba(124, 58, 237, 0.2);
+                border: 1px solid rgba(168, 85, 247, 0.3);
+                border-radius: 4px;
+                padding: 1px 5px;
+                font-family: monospace;
+                font-size: 0.88em;
+            }
+            .mf-md-link, .mf-md-path { color: #c084fc; text-decoration: underline; }
+            .mf-md-tag {
+                display: inline-block;
+                background: rgba(168, 85, 247, 0.18);
+                border: 1px solid rgba(168, 85, 247, 0.35);
+                color: #d8b4fe;
+                border-radius: 999px;
+                padding: 1px 8px;
+                font-size: 0.85em;
+            }
+            .mf-md-mention {
+                display: inline-block;
+                background: rgba(59, 130, 246, 0.18);
+                border: 1px solid rgba(59, 130, 246, 0.35);
+                color: #93c5fd;
+                border-radius: 6px;
+                padding: 1px 7px;
+                font-size: 0.88em;
+            }
+            .notes-block {
+                background: rgba(0, 0, 0, 0.22);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                border-radius: 10px;
+                padding: 16px 18px;
+                margin-top: 12px;
+            }
+            .notes-log-list, .changelog-list {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                margin-top: 14px;
+            }
+            .note-log-entry, .changelog-entry {
+                background: rgba(0, 0, 0, 0.22);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                border-left: 3px solid #a855f7;
+                border-radius: 8px;
+                padding: 12px 15px;
+            }
+            .entry-meta {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 8px;
+                font-size: 0.82rem;
+                color: #9ca3af;
+                margin-bottom: 6px;
+            }
+            .entry-badge {
+                background: rgba(168, 85, 247, 0.18);
+                border: 1px solid rgba(168, 85, 247, 0.35);
+                color: #d8b4fe;
+                border-radius: 999px;
+                padding: 1px 8px;
+                font-size: 0.76rem;
+                font-weight: 600;
+                text-transform: uppercase;
+            }
+            .changelog-changes {
+                list-style: none;
+                margin: 6px 0 0 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                font-size: 0.9rem;
+            }
+            .changelog-changes li {
+                color: #d1d5db;
+                word-break: break-word;
+            }
+            .previous-names-pill {
+                display: inline-block;
+                margin-top: 6px;
+                padding: 2px 10px;
+                border-radius: 999px;
+                background: rgba(0, 0, 0, 0.18);
+                font-size: 0.8rem;
+                color: rgba(255, 255, 255, 0.85);
+            }
         </style>
     </head>
     <body>
         <div class="container">
             <header class="header${projectQr ? ' header-has-qr' : ''}">
-                ${projectQr ? `
+                ${(() => {
+                    const safeProjectTitle = escHtmlHeader(projectName || metadata?.projectName || 'Project');
+                    const prevNames = Array.isArray(metadata?.previous_names)
+                        ? metadata.previous_names.filter(Boolean)
+                        : (Array.isArray(metadata?.extra_fields?.previous_names) ? metadata.extra_fields.previous_names.filter(Boolean) : []);
+                    const prevNamesHtml = prevNames.length > 0
+                        ? `<div class="previous-names-pill">Previously: ${escHtmlHeader(prevNames.join(', '))}</div>`
+                        : '';
+                    return projectQr ? `
                 <div class="header-inner">
                     <div>
-                        <h1 class="project-title">🧬 ${projectName}</h1>
+                        <h1 class="project-title">🧬 ${safeProjectTitle}</h1>
                         <p class="project-subtitle">MetaFold Laboratory Project</p>
+                        ${prevNamesHtml}
                         <div class="project-id-pill" title="Compact Scan URI: ${escHtmlHeader(projectQr.uri)}">🆔 ${escHtmlHeader(projectQr.uuid)}</div>
                     </div>
                     <div class="header-qr-card" title="MetaFold Scan Code: ${escHtmlHeader(projectQr.uri)}">
@@ -5575,8 +5730,10 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
                         <div class="header-qr-caption">${escHtmlHeader(projectQr.uuid.slice(0, 8))}</div>
                     </div>
                 </div>` : `
-                <h1 class="project-title">🧬 ${projectName}</h1>
-                <p class="project-subtitle">MetaFold Laboratory Project</p>`}
+                <h1 class="project-title">🧬 ${safeProjectTitle}</h1>
+                <p class="project-subtitle">MetaFold Laboratory Project</p>
+                ${prevNamesHtml}`;
+                })()}
             </header>
 
             <main class="content">`;
@@ -5610,7 +5767,7 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
                 return;
             }
             if (fieldInfo && typeof fieldInfo === 'object') {
-                if (!fieldInfo.type) {
+                if (!('value' in fieldInfo) && !fieldInfo.type) {
                     // It's a nested group — partition its children by their own templateName
                     const groupKey = key;
                     const childrenByTpl = {};
@@ -5762,6 +5919,8 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
                             } catch (e) {
                                 formattedValue = escHtml(value) || '<em>Not filled</em>';
                             }
+                        } else if (fieldInfo.type === 'notes' && value) {
+                            formattedValue = markdownLite.render(String(value), { mode: 'readme' });
                         } else if (fieldInfo.type === 'textarea' && value && value.length > 50) {
                             formattedValue = `<div style="white-space: pre-wrap;">${escHtml(value)}</div>`;
                         } else if (fieldInfo.type === 'rating') {
@@ -5780,7 +5939,10 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
                                 ? `<a href="${escHtml(safeUrl)}" target="_blank" style="color: #a855f7; text-decoration: underline;">${escHtml(value)}</a>`
                                 : escHtml(value);
                         } else {
-                            formattedValue = (value !== undefined && value !== null && value !== '') ? escHtml(String(value)) : '<em>Not filled</em>';
+                            const unitStr = (typeof fieldInfo.unit === 'string' && fieldInfo.unit.trim() !== '') ? ` ${fieldInfo.unit.trim()}` : '';
+                            formattedValue = (value !== undefined && value !== null && value !== '')
+                                ? `${escHtml(String(value))}${unitStr ? `<span style="color: #9ca3af;">${escHtml(unitStr)}</span>` : ''}`
+                                : '<em>Not filled</em>';
                         }
 
                         htmlContent += `
@@ -5836,36 +5998,109 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
                 </section>`;
     }
 
-    // NEW: Provenance section (User and Group data)
-    if (metadata && metadata.provenance) {
-        const prov = metadata.provenance;
+    // Hypothesis / Goal section
+    const hypothesisGoal = (metadata && (metadata.hypothesis_or_goal || metadata.extra_fields?.hypothesis_or_goal || metadata.metadata?.hypothesis_or_goal)) || '';
+    if (typeof hypothesisGoal === 'string' && hypothesisGoal.trim() !== '') {
+        htmlContent += `
+                <section class="section">
+                    <h2 class="section-title">
+                        <span class="section-icon">🎯</span>
+                        Hypothesis / Goal
+                    </h2>
+                    <div class="notes-block">
+                        ${markdownLite.render(hypothesisGoal.trim(), { mode: 'readme' })}
+                    </div>
+                </section>`;
+    }
+
+    // Notes & Observations section (notes_markdown + notes_log)
+    const notesMarkdown = (metadata && (metadata.notes_markdown || metadata.extra_fields?.notes_markdown || metadata.metadata?.notes_markdown)) || '';
+    const notesLog = (metadata && (
+        Array.isArray(metadata.notes_log) ? metadata.notes_log
+            : (Array.isArray(metadata.extra_fields?.notes_log) ? metadata.extra_fields.notes_log
+                : (Array.isArray(metadata.metadata?.notes_log) ? metadata.metadata.notes_log : []))
+    )) || [];
+    const hasNotesMarkdown = typeof notesMarkdown === 'string' && notesMarkdown.trim() !== '';
+    const validNotesLog = notesLog.filter(n => n && typeof n === 'object' && typeof n.text === 'string' && n.text.trim() !== '');
+    if (hasNotesMarkdown || validNotesLog.length > 0) {
+        htmlContent += `
+                <section class="section">
+                    <h2 class="section-title">
+                        <span class="section-icon">📝</span>
+                        Notes &amp; Observations
+                    </h2>`;
+        if (hasNotesMarkdown) {
+            htmlContent += `
+                    <div class="notes-block">
+                        ${markdownLite.render(notesMarkdown, { mode: 'readme' })}
+                    </div>`;
+        }
+        if (validNotesLog.length > 0) {
+            htmlContent += `
+                    <div class="notes-log-list">`;
+            validNotesLog.forEach(note => {
+                const cat = note.category || 'general';
+                const ts = note.timestamp ? new Date(note.timestamp).toLocaleString() : '';
+                const userStr = note.user ? `by ${note.user}` : '';
+                const editedStr = note.edited_at ? ` (edited ${new Date(note.edited_at).toLocaleString()}${note.edited_by ? ` by ${note.edited_by}` : ''})` : '';
+                htmlContent += `
+                        <div class="note-log-entry">
+                            <div class="entry-meta">
+                                <span class="entry-badge">${escHtmlHeader(cat)}</span>
+                                ${userStr ? `<span>👤 ${escHtmlHeader(userStr)}</span>` : ''}
+                                ${ts ? `<span>🕒 ${escHtmlHeader(ts)}${escHtmlHeader(editedStr)}</span>` : ''}
+                            </div>
+                            ${markdownLite.render(note.text, { mode: 'readme' })}
+                        </div>`;
+            });
+            htmlContent += `
+                    </div>`;
+        }
+        htmlContent += `
+                </section>`;
+    }
+
+    // Provenance & Authorship section (User, Group, Timestamps, Template)
+    const createdAtVal = metadata?.provenance?.createdAt || metadata?.created_at || metadata?.extra_fields?.created_at || null;
+    const updatedAtVal = metadata?.updated_at || metadata?.['System.LastUpdatedAt']?.value || metadata?.extra_fields?.updated_at || null;
+    const lastUpdatedByVal = metadata?.['System.LastUpdatedBy']?.value || metadata?.extra_fields?.['System.LastUpdatedBy']?.value || null;
+    const templateRefObj = metadata?.template || metadata?.templateInfo || null;
+    if (metadata && (metadata.provenance || createdAtVal || updatedAtVal || templateRefObj?.name)) {
+        const prov = metadata.provenance || {};
         const creator = prov.creator || {};
         const group = prov.group || {};
 
         let creatorDetails = [];
-        if (creator.firstName || creator.lastName) creatorDetails.push(`${creator.firstName || ''} ${creator.lastName || ''}`.trim());
-        if (creator.email) creatorDetails.push(`Email: ${creator.email}`);
-        if (creator.orcid) creatorDetails.push(`ORCID: ${creator.orcid}`);
+        if (creator.firstName || creator.lastName) creatorDetails.push(escHtmlHeader(`${creator.firstName || ''} ${creator.lastName || ''}`.trim()));
+        if (creator.role) creatorDetails.push(`Role: ${escHtmlHeader(creator.role)}`);
+        if (creator.affiliation) creatorDetails.push(`Affiliation: ${escHtmlHeader(creator.affiliation)}`);
+        if (creator.email) creatorDetails.push(`Email: ${escHtmlHeader(creator.email)}`);
+        if (creator.orcid) creatorDetails.push(`ORCID: ${escHtmlHeader(creator.orcid)}`);
 
         let groupDetails = [];
-        if (group.name) groupDetails.push(group.name);
-        if (group.principalInvestigator) groupDetails.push(`PI: ${group.principalInvestigator}`);
-        if (group.institution) groupDetails.push(group.institution);
+        if (group.name) groupDetails.push(escHtmlHeader(group.name));
+        if (group.principalInvestigator) groupDetails.push(`PI: ${escHtmlHeader(group.principalInvestigator)}`);
+        if (group.department) groupDetails.push(`Department: ${escHtmlHeader(group.department)}`);
+        if (group.institution) groupDetails.push(escHtmlHeader(group.institution));
 
         htmlContent += `
                 <section class="section">
                     <h2 class="section-title">
                         <span class="section-icon">👥</span>
-                        Provenance & Authorship
+                        Provenance &amp; Authorship
                     </h2>
-                    <div class="metadata-grid">
+                    <div class="metadata-grid">`;
+
+        if (metadata.provenance) {
+            htmlContent += `
                         <div class="metadata-item">
                             <div class="metadata-label">Creator</div>
                             <div class="metadata-content">
-                                <div class="metadata-value"><strong>${creator.username || 'Unknown'}</strong></div>
+                                <div class="metadata-value"><strong>${escHtmlHeader(creator.username || 'Unknown')}</strong></div>
                                 ${creatorDetails.length > 0 ? `<div class="metadata-description">${creatorDetails.join('<br>')}</div>` : ''}
                             </div>
                         </div>`;
+        }
 
         if (Object.keys(group).length > 0 && group.name) {
             htmlContent += `
@@ -5878,12 +6113,35 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
                         </div>`;
         }
 
-        if (prov.createdAt) {
+        if (templateRefObj && templateRefObj.name) {
+            const tplMeta = templateRefObj.category ? `Category: ${escHtmlHeader(templateRefObj.category)}` : '';
+            htmlContent += `
+                        <div class="metadata-item">
+                            <div class="metadata-label">Template</div>
+                            <div class="metadata-content">
+                                <div class="metadata-value">${escHtmlHeader(templateRefObj.name)}</div>
+                                ${tplMeta ? `<div class="metadata-description">${tplMeta}</div>` : ''}
+                            </div>
+                        </div>`;
+        }
+
+        if (createdAtVal) {
             htmlContent += `
                         <div class="metadata-item">
                             <div class="metadata-label">Created At</div>
                             <div class="metadata-content">
-                                <div class="metadata-value">${new Date(prov.createdAt).toLocaleString()}</div>
+                                <div class="metadata-value">${escHtmlHeader(new Date(createdAtVal).toLocaleString())}</div>
+                            </div>
+                        </div>`;
+        }
+
+        if (updatedAtVal) {
+            const updaterSuffix = lastUpdatedByVal ? ` (by ${escHtmlHeader(lastUpdatedByVal)})` : '';
+            htmlContent += `
+                        <div class="metadata-item">
+                            <div class="metadata-label">Last Updated</div>
+                            <div class="metadata-content">
+                                <div class="metadata-value">${escHtmlHeader(new Date(updatedAtVal).toLocaleString())}${updaterSuffix}</div>
                             </div>
                         </div>`;
         }
@@ -5893,7 +6151,100 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
                 </section>`;
     }
 
-    // NEW: System Information Section
+    // Update History / Changelog section (deduplicated merge of changelog & System.UpdateHistory)
+    const rawChangelog = (metadata && (
+        Array.isArray(metadata.changelog) ? metadata.changelog
+            : (Array.isArray(metadata.extra_fields?.changelog) ? metadata.extra_fields.changelog : [])
+    )) || [];
+    const rawUpdateHistory = (metadata && (
+        Array.isArray(metadata['System.UpdateHistory']?.value) ? metadata['System.UpdateHistory'].value
+            : (Array.isArray(metadata.extra_fields?.['System.UpdateHistory']?.value) ? metadata.extra_fields['System.UpdateHistory'].value : [])
+    )) || [];
+    const combinedHistoryMap = new Map();
+    const addHistoryEntry = (entry) => {
+        if (!entry || typeof entry !== 'object') return;
+        const ts = entry.timestamp || entry.date || '';
+        const action = entry.action || 'Metadata Updated';
+        const key = `${ts}::${action}`;
+        const existing = combinedHistoryMap.get(key);
+        const entryChanges = Array.isArray(entry.changes) ? entry.changes : [];
+        if (!existing || (entryChanges.length > (existing.changes?.length || 0))) {
+            combinedHistoryMap.set(key, {
+                timestamp: ts,
+                user: entry.user || existing?.user || 'User',
+                group: entry.group || existing?.group || null,
+                action,
+                changes: entryChanges
+            });
+        }
+    };
+    rawChangelog.forEach(addHistoryEntry);
+    rawUpdateHistory.forEach(addHistoryEntry);
+    const historyEntries = Array.from(combinedHistoryMap.values()).sort((a, b) => {
+        const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+        const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+        return tb - ta;
+    });
+    if (historyEntries.length > 0) {
+        const formatHistoryVal = (v) => {
+            if (v === undefined || v === null || v === '') return '';
+            if (Array.isArray(v)) {
+                return v.map(item => (item && typeof item === 'object') ? (item.name || item.id || JSON.stringify(item)) : String(item)).join(', ');
+            }
+            if (typeof v === 'object') return JSON.stringify(v);
+            return String(v);
+        };
+        htmlContent += `
+                <section class="section">
+                    <h2 class="section-title">
+                        <span class="section-icon">🕒</span>
+                        Update History / Changelog
+                    </h2>
+                    <div class="changelog-list">`;
+        historyEntries.forEach(entry => {
+            const tsText = entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '';
+            const actor = entry.group ? `${entry.user} (${entry.group})` : entry.user;
+            htmlContent += `
+                        <div class="changelog-entry">
+                            <div class="entry-meta">
+                                <span class="entry-badge">${escHtmlHeader(entry.action)}</span>
+                                <span>👤 ${escHtmlHeader(actor)}</span>
+                                ${tsText ? `<span>🕒 ${escHtmlHeader(tsText)}</span>` : ''}
+                            </div>`;
+            if (entry.changes && entry.changes.length > 0) {
+                htmlContent += `
+                            <ul class="changelog-changes">`;
+                entry.changes.forEach(c => {
+                    if (!c || typeof c !== 'object') return;
+                    const name = c.label || c.field || 'Field';
+                    const op = c.op || 'modified';
+                    const fromStr = formatHistoryVal(c.from);
+                    const toStr = formatHistoryVal(c.to);
+                    let detail = '';
+                    if (op === 'added') {
+                        detail = `added: <strong>${escHtmlHeader(toStr)}</strong>`;
+                    } else if (op === 'removed') {
+                        detail = `removed${fromStr ? ` (was: <em>${escHtmlHeader(fromStr)}</em>)` : ''}`;
+                    } else if (op === 'synced') {
+                        detail = `synced: <strong>${escHtmlHeader(toStr)}</strong>`;
+                    } else {
+                        detail = `${fromStr ? `<em>${escHtmlHeader(fromStr)}</em> → ` : ''}<strong>${escHtmlHeader(toStr)}</strong>`;
+                    }
+                    htmlContent += `
+                                <li><strong>${escHtmlHeader(name)}</strong>: ${detail}</li>`;
+                });
+                htmlContent += `
+                            </ul>`;
+            }
+            htmlContent += `
+                        </div>`;
+        });
+        htmlContent += `
+                    </div>
+                </section>`;
+    }
+
+    // System Information Section
     if (metadata && (metadata['System.ProjectAbsolutePath'] || metadata['System.ProjectRelativePath'])) {
         htmlContent += `
                 <section class="section">
@@ -5906,9 +6257,9 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
         if (metadata['System.ProjectAbsolutePath']) {
             htmlContent += `
                         <div class="metadata-item">
-                            <div class="metadata-label">${metadata['System.ProjectAbsolutePath'].label || 'Absolute Path'}</div>
+                            <div class="metadata-label">${escHtmlHeader(metadata['System.ProjectAbsolutePath'].label || 'Absolute Path')}</div>
                             <div class="metadata-content">
-                                <div class="metadata-value" style="font-family: monospace; word-break: break-all;">${metadata['System.ProjectAbsolutePath'].value}</div>
+                                <div class="metadata-value" style="font-family: monospace; word-break: break-all;">${escHtmlHeader(metadata['System.ProjectAbsolutePath'].value)}</div>
                             </div>
                         </div>`;
         }
@@ -5916,9 +6267,9 @@ function generateReadmeHtmlWithMetadata(metadata, projectName, elabftwUrl = null
         if (metadata['System.ProjectRelativePath']) {
             htmlContent += `
                         <div class="metadata-item">
-                            <div class="metadata-label">${metadata['System.ProjectRelativePath'].label || 'Relative Path'}</div>
+                            <div class="metadata-label">${escHtmlHeader(metadata['System.ProjectRelativePath'].label || 'Relative Path')}</div>
                             <div class="metadata-content">
-                                <div class="metadata-value" style="font-family: monospace; word-break: break-all;">${metadata['System.ProjectRelativePath'].value}</div>
+                                <div class="metadata-value" style="font-family: monospace; word-break: break-all;">${escHtmlHeader(metadata['System.ProjectRelativePath'].value)}</div>
                             </div>
                         </div>`;
         }
@@ -6042,7 +6393,13 @@ async function createMetadataFiles(projectPath, metadata, projectName = null) {
     // 2. <Project Name>-README.html with metadata info
     const readmeFilename = `${sanitizedProjectName}-README.html`;
     const readmePath = path.join(projectPath, readmeFilename);
-    const readmeContent = generateReadmeHtmlWithMetadata(metadata, projectName, null, null, {
+    const readmeContent = generateReadmeHtmlWithMetadata({
+        ...metadata,
+        metafold_project_id: metadataContent.metafold_project_id,
+        projectName: metadataContent.projectName,
+        created_at: metadataContent.created_at,
+        updated_at: metadataContent.updated_at
+    }, projectName, null, null, {
         projectId: metadataContent.metafold_project_id
     });
 
@@ -6279,40 +6636,51 @@ function generateReadmeWithMetadata(metadata, projectName = null) {
 async function findReadmeFile(projectPath, preferredProjectName = null) {
     try {
         const entries = await fs.readdir(projectPath, { withFileTypes: true });
+        const files = entries.filter(entry => entry.isFile());
 
         if (preferredProjectName) {
             const sanitized = preferredProjectName.replace(/[<>:"/\\|?*]/g, '_').trim();
             const expectedName = `${sanitized}-README.html`.toLowerCase();
-            const exactReadme = entries.find(entry =>
-                entry.isFile() &&
-                entry.name.toLowerCase() === expectedName
-            );
+            const exactReadme = files.find(entry => entry.name.toLowerCase() === expectedName);
             if (exactReadme) {
                 console.log(`📖 Found exact README file: ${exactReadme.name} in ${projectPath}`);
                 return exactReadme.name;
             }
         }
 
-        // Look for *-README.html pattern
-        const readmeFile = entries.find(entry =>
-            entry.isFile() &&
-            entry.name.endsWith('-README.html')
-        );
+        // Look for *-README.html pattern (case-insensitive)
+        const prefixedReadmes = files.filter(entry => entry.name.toLowerCase().endsWith('-readme.html'));
 
-        if (readmeFile) {
-            console.log(`📖 Found README file: ${readmeFile.name} in ${projectPath}`);
-            return readmeFile.name;
+        if (prefixedReadmes.length > 0) {
+            if (!preferredProjectName) {
+                console.log(`📖 Found README file: ${prefixedReadmes[0].name} in ${projectPath}`);
+                return prefixedReadmes[0].name;
+            }
+            // When preferredProjectName is specified, only reuse a differently-named *-README.html
+            // if this is a single-project folder (don't overwrite another project's README)
+            if (prefixedReadmes.length === 1) {
+                const candidate = prefixedReadmes[0];
+                const candidatePrefix = candidate.name.slice(0, -'-README.html'.length).toLowerCase();
+                const otherMetaFiles = files.filter(entry =>
+                    entry.name.toLowerCase().endsWith('-metadata.json') &&
+                    !entry.name.startsWith('.') &&
+                    !entry.name.toLowerCase().endsWith('.metafold-sidecar.json')
+                );
+                const belongsToAnotherProject = otherMetaFiles.length > 1 &&
+                    otherMetaFiles.some(m => m.name.slice(0, -'-metadata.json'.length).toLowerCase() === candidatePrefix);
+                if (!belongsToAnotherProject) {
+                    console.log(`📖 Found project README file: ${candidate.name} in ${projectPath}`);
+                    return candidate.name;
+                }
+            }
         }
 
-        // Fallback: check for old README.html
-        const legacyReadme = entries.find(entry =>
-            entry.isFile() &&
-            entry.name === 'README.html'
-        );
+        // Fallback: check for old README.html (case-insensitive)
+        const legacyReadme = files.find(entry => entry.name.toLowerCase() === 'readme.html');
 
         if (legacyReadme) {
-            console.log(`📖 Found legacy README.html in ${projectPath}`);
-            return 'README.html';
+            console.log(`📖 Found legacy README file: ${legacyReadme.name} in ${projectPath}`);
+            return legacyReadme.name;
         }
 
         console.log(`⚠️ No README file found in ${projectPath}`);

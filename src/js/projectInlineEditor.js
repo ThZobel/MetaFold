@@ -58,6 +58,25 @@
             this.expectedUpdatedAt = null;
             this.deletedFieldPaths = [];
             this.addedFields = [];
+            this.targetContentEl = null;
+        }
+
+        _getContentArea() {
+            if (this.targetContentEl && this.targetContentEl.isConnected) {
+                return this.targetContentEl;
+            }
+            return document.getElementById('facetRightPanelContent');
+        }
+
+        _renderProjectDetailsIntoActiveTarget(project) {
+            if (!project || !window.facetSearch) return;
+            const activeTarget = this._getContentArea();
+            const defaultPanel = document.getElementById('facetRightPanelContent');
+            if (activeTarget && activeTarget !== defaultPanel) {
+                window.facetSearch.showProjectDetails(project, { targetContentEl: activeTarget });
+            } else {
+                window.facetSearch.showProjectDetails(project);
+            }
         }
 
         /**
@@ -74,24 +93,31 @@
          */
         cancel() {
             if (!this.confirmDiscardIfNeeded()) return;
+            const prevProject = this.currentProject;
             this.isEditing = false;
             this.isDirty = false;
             this.deletedFieldPaths = [];
             this.addedFields = [];
-            if (this.currentProject && window.facetSearch) {
-                window.facetSearch.showProjectDetails(this.currentProject);
+            if (prevProject) {
+                this._renderProjectDetailsIntoActiveTarget(prevProject);
             }
         }
 
         /**
          * Starts editing mode for the given project.
          */
-        async startEdit(project) {
+        async startEdit(project, options = {}) {
             if (!project) return;
-            if (this.isEditing && this.isDirty) {
-                if (!this.confirmDiscardIfNeeded()) return;
+            const nextTarget = (options && options.targetContentEl) || document.getElementById('facetRightPanelContent');
+            if (this.isEditing) {
+                if (this.isDirty && !this.confirmDiscardIfNeeded()) return;
+                // If switching from another container, restore read-only view in the old container first
+                if (this.targetContentEl && this.targetContentEl !== nextTarget && this.currentProject && this.targetContentEl.isConnected) {
+                    this._renderProjectDetailsIntoActiveTarget(this.currentProject);
+                }
             }
 
+            this.targetContentEl = nextTarget;
             this.currentProject = project;
             this.isEditing = true;
             this.isDirty = false;
@@ -107,10 +133,10 @@
         }
 
         /**
-         * Renders the editor interface inside #facetRightPanelContent.
+         * Renders the editor interface inside the active details panel container.
          */
         render() {
-            const contentArea = document.getElementById('facetRightPanelContent');
+            const contentArea = this._getContentArea();
             if (!contentArea || !this.currentProject) return;
 
             const project = this.currentProject;
@@ -656,20 +682,20 @@
         }
 
         _bindEvents() {
-            const contentArea = document.getElementById('facetRightPanelContent');
+            const contentArea = this._getContentArea();
             if (!contentArea) return;
 
-            const cancelBtn = document.getElementById('mfEditorCancelBtn');
+            const cancelBtn = contentArea.querySelector('#mfEditorCancelBtn');
             if (cancelBtn) {
                 cancelBtn.onclick = () => this.cancel();
             }
 
-            const saveBtn = document.getElementById('mfEditorSaveBtn');
+            const saveBtn = contentArea.querySelector('#mfEditorSaveBtn');
             if (saveBtn) {
                 saveBtn.onclick = () => this.save();
             }
 
-            const addFieldBtn = document.getElementById('mfEditorAddFieldBtn');
+            const addFieldBtn = contentArea.querySelector('#mfEditorAddFieldBtn');
             if (addFieldBtn) {
                 addFieldBtn.onclick = () => this.promptAddField();
             }
@@ -1148,7 +1174,7 @@
             const sourceContainer = pillEl.closest('.mf-pill-container');
             if (sourceContainer && sourceContainer.dataset.mode === targetMode) return;
 
-            const rootEl = document.getElementById('facetRightPanelContent') || document;
+            const rootEl = this._getContentArea() || document;
             let targetContainer = rootEl.querySelector(`.mf-pill-container[data-mode="${targetMode}"]`);
 
             if (!targetContainer) {
@@ -1166,7 +1192,7 @@
                     });
                 }
 
-                const fieldsContainer = document.getElementById('mfEditorFieldsContainer');
+                const fieldsContainer = rootEl.querySelector('#mfEditorFieldsContainer');
                 if (fieldsContainer) {
                     const tempDiv = document.createElement('div');
                     tempDiv.innerHTML = this._renderFieldOrGroup(
@@ -1360,7 +1386,8 @@
                 this.isDirty = true;
 
                 // Re-render
-                const container = document.getElementById('mfEditorFieldsContainer');
+                const editorRoot = this._getContentArea() || document;
+                const container = editorRoot.querySelector('#mfEditorFieldsContainer');
                 if (container) {
                     const tempDiv = document.createElement('div');
                     const fieldObj = (fieldType === 'group')
@@ -1370,7 +1397,7 @@
 
                     if (tempDiv.firstElementChild) {
                         if (groupPathStr) {
-                            const targetGroupContent = document.querySelector(`.mf-editor-group[data-group-path="${groupPathStr}"] .mf-editor-group-content`);
+                            const targetGroupContent = editorRoot.querySelector(`.mf-editor-group[data-group-path="${groupPathStr}"] .mf-editor-group-content`);
                             if (targetGroupContent) {
                                 targetGroupContent.appendChild(tempDiv.firstElementChild);
                             } else {
@@ -1401,7 +1428,8 @@
         async save() {
             if (!this.currentProject) return;
 
-            const saveBtn = document.getElementById('mfEditorSaveBtn');
+            const contentArea = this._getContentArea() || document;
+            const saveBtn = contentArea.querySelector('#mfEditorSaveBtn');
             if (saveBtn) {
                 saveBtn.disabled = true;
                 saveBtn.textContent = '⏳ Saving...';
@@ -1409,8 +1437,8 @@
 
             try {
                 const projectPath = this.currentProject.path;
-                const newName = document.getElementById('mfEditorProjectName')?.value?.trim();
-                const renameFolder = document.getElementById('mfEditorRenameFolder')?.checked === true;
+                const newName = contentArea.querySelector('#mfEditorProjectName')?.value?.trim();
+                const renameFolder = contentArea.querySelector('#mfEditorRenameFolder')?.checked === true;
 
                 const patch = {
                     set: [],
@@ -1427,7 +1455,7 @@
                 }
 
                 // 1. Collect modified and existing field inputs
-                document.querySelectorAll('.mf-editor-input').forEach(input => {
+                contentArea.querySelectorAll('.mf-editor-input').forEach(input => {
                     const pathStr = input.dataset.fieldPath;
                     if (!pathStr) return;
                     if (input.closest('.mf-pill-container') || input.closest('.mf-multicheckbox-group') || input.closest('.mf-rating-group')) return;
@@ -1484,7 +1512,7 @@
                 });
 
                 // 2. Collect multicheckbox fields
-                document.querySelectorAll('.mf-multicheckbox-group').forEach(group => {
+                contentArea.querySelectorAll('.mf-multicheckbox-group').forEach(group => {
                     const pathStr = group.dataset.fieldPath;
                     if (!pathStr) return;
                     const pathParts = pathStr.split('::');
@@ -1522,7 +1550,7 @@
                 });
 
                 // 3. Collect rating fields
-                document.querySelectorAll('.mf-rating-group').forEach(group => {
+                contentArea.querySelectorAll('.mf-rating-group').forEach(group => {
                     const pathStr = group.dataset.fieldPath;
                     if (!pathStr) return;
                     const pathParts = pathStr.split('::');
@@ -1559,7 +1587,7 @@
                 });
 
                 // 4. Collect pill fields (derived_from, related_to, tags)
-                document.querySelectorAll('.mf-pill-container').forEach(container => {
+                contentArea.querySelectorAll('.mf-pill-container').forEach(container => {
                     const pathStr = container.dataset.fieldPath;
                     if (!pathStr) return;
                     const pathParts = pathStr.split('::');
@@ -1685,6 +1713,26 @@
                     updated_at: res.updatedAt
                 };
 
+                // Sync visualizationManager cached projects if loaded (e.g. Mermaid lineage view)
+                if (Array.isArray(window.visualizationManager?.currentData?.projects)) {
+                    const vIdx = window.visualizationManager.currentData.projects.findIndex(p => p.path === this.currentProject.path);
+                    if (vIdx >= 0) {
+                        window.visualizationManager.currentData.projects[vIdx] = {
+                            ...window.visualizationManager.currentData.projects[vIdx],
+                            ...updatedProj
+                        };
+                    }
+                }
+
+                const activeTarget = this._getContentArea();
+                const defaultPanel = document.getElementById('facetRightPanelContent');
+                if (activeTarget && activeTarget.id === 'mermaidRightPanelContent') {
+                    const mermaidTitleEl = document.getElementById('mermaidRightPanelTitle');
+                    if (mermaidTitleEl) {
+                        mermaidTitleEl.textContent = `📋 ${updatedProj.displayName || updatedProj.name || 'Project Details'}`;
+                    }
+                }
+
                 if (window.facetSearch) {
                     if (updatedProj && updatedProj.metadata && typeof window.facetSearch.flattenObject === 'function') {
                         updatedProj.flatMeta = window.facetSearch.flattenObject(updatedProj.metadata);
@@ -1704,8 +1752,12 @@
                             row.update(window.facetSearch._buildTableData([updatedProj])[0]);
                         }
                     }
-                    // Show updated project in right panel
-                    window.facetSearch.showProjectDetails(updatedProj);
+                    // Show updated project in the active right panel
+                    this._renderProjectDetailsIntoActiveTarget(updatedProj);
+                    // Also keep Facet Search panel synced if the same project is selected there
+                    if (activeTarget && activeTarget !== defaultPanel && window.facetSearch.selectedProjectPath === this.currentProject.path) {
+                        window.facetSearch.showProjectDetails(updatedProj);
+                    }
                 }
 
                 // Check for external integration push prompt

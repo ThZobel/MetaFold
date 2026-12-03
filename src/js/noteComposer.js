@@ -296,11 +296,12 @@
         /**
          * Opens note composer for adding a note.
          */
-        open(project) {
+        open(project, options = {}) {
             this.init();
             if (!project) return;
             this.currentProject = project;
             this.editingNoteId = null;
+            this.targetContentEl = (options && options.targetContentEl) || null;
 
             document.getElementById('noteComposerTitle').textContent = '➕ Add Note';
             document.getElementById('noteComposerProjectName').textContent = project.name || project.projectName || 'Project';
@@ -315,11 +316,12 @@
         /**
          * Opens note composer for editing an existing note.
          */
-        editNote(project, note) {
+        editNote(project, note, options = {}) {
             this.init();
             if (!project || !note) return;
             this.currentProject = project;
             this.editingNoteId = note.id;
+            this.targetContentEl = (options && options.targetContentEl) || null;
 
             document.getElementById('noteComposerTitle').textContent = '✏️ Edit Note';
             document.getElementById('noteComposerProjectName').textContent = project.name || project.projectName || 'Project';
@@ -334,9 +336,10 @@
         /**
          * Prompts and deletes a note from project.
          */
-        async deleteNote(project, noteId) {
+        async deleteNote(project, noteId, options = {}) {
             if (!project || !noteId) return;
             if (!confirm('Are you sure you want to delete this note?')) return;
+            const targetContentEl = (options && options.targetContentEl) || null;
 
             try {
                 const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
@@ -345,11 +348,26 @@
                 }, { userInfo, action: 'Note Deleted' });
 
                 if (res.success && window.facetSearch) {
+                    const updatedProj = res.project || project;
                     const idx = window.facetSearch.masterData.findIndex(p => p.path === project.path);
                     if (idx >= 0 && res.project) {
                         window.facetSearch.masterData[idx] = { ...window.facetSearch.masterData[idx], ...res.project };
                     }
-                    window.facetSearch.showProjectDetails(res.project || project);
+                    if (Array.isArray(window.visualizationManager?.currentData?.projects) && res.project) {
+                        const vIdx = window.visualizationManager.currentData.projects.findIndex(p => p.path === project.path);
+                        if (vIdx >= 0) {
+                            window.visualizationManager.currentData.projects[vIdx] = {
+                                ...window.visualizationManager.currentData.projects[vIdx],
+                                ...res.project
+                            };
+                        }
+                    }
+                    const defaultPanel = document.getElementById('facetRightPanelContent');
+                    if (targetContentEl && targetContentEl.isConnected && targetContentEl !== defaultPanel) {
+                        window.facetSearch.showProjectDetails(updatedProj, { targetContentEl });
+                    } else {
+                        window.facetSearch.showProjectDetails(updatedProj);
+                    }
                 }
             } catch (err) {
                 console.error('❌ Error deleting note:', err);
@@ -650,8 +668,9 @@
 
                 this.close();
 
-                // Refresh in facetSearch
+                // Refresh in active details panel (Facet Search or Mermaid Visualization)
                 if (window.facetSearch) {
+                    const updatedProj = res.project || this.currentProject;
                     const idx = window.facetSearch.masterData.findIndex(p => p.path === this.currentProject.path);
                     if (idx >= 0 && res.project) {
                         window.facetSearch.masterData[idx] = {
@@ -659,7 +678,21 @@
                             ...res.project
                         };
                     }
-                    window.facetSearch.showProjectDetails(res.project || this.currentProject);
+                    if (Array.isArray(window.visualizationManager?.currentData?.projects) && res.project) {
+                        const vIdx = window.visualizationManager.currentData.projects.findIndex(p => p.path === this.currentProject.path);
+                        if (vIdx >= 0) {
+                            window.visualizationManager.currentData.projects[vIdx] = {
+                                ...window.visualizationManager.currentData.projects[vIdx],
+                                ...res.project
+                            };
+                        }
+                    }
+                    const defaultPanel = document.getElementById('facetRightPanelContent');
+                    if (this.targetContentEl && this.targetContentEl.isConnected && this.targetContentEl !== defaultPanel) {
+                        window.facetSearch.showProjectDetails(updatedProj, { targetContentEl: this.targetContentEl });
+                    } else {
+                        window.facetSearch.showProjectDetails(updatedProj);
+                    }
                 }
 
             } catch (err) {
@@ -681,8 +714,10 @@
             const scope = checkboxEl.dataset.mfTaskScope;
             const isChecked = checkboxEl.checked;
 
-            if (!window.facetSearch || !window.facetSearch.selectedProjectPath) return;
-            const projectPath = window.facetSearch.selectedProjectPath;
+            if (!window.facetSearch) return;
+            const containerEl = checkboxEl.closest('[data-mf-project-path]');
+            const projectPath = containerEl?.dataset?.mfProjectPath || window.facetSearch.selectedProjectPath;
+            if (!projectPath) return;
             const project = window.facetSearch.masterData.find(p => p.path === projectPath);
             if (!project) return;
 

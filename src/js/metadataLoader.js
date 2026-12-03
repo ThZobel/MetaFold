@@ -1706,6 +1706,11 @@ const metadataLoader = {
             if (saveResult && saveResult.success) {
                 console.log('✅ Metadata file saved successfully to:', saveResult.filePath);
                 this.loadedFilePath = saveResult.filePath;
+                if (window.electronAPI?.regenerateReadmeHtml && saveResult.filePath) {
+                    const projectDir = saveResult.filePath.replace(/[\\/][^\\/]+$/, '');
+                    const readmeProjName = enhancedMetadata?.projectName || this.getProjectName();
+                    await window.electronAPI.regenerateReadmeHtml(projectDir, enhancedMetadata, readmeProjName).catch(() => {});
+                }
                 return true;
             } else {
                 console.error('❌ Failed to save metadata file:', saveResult?.message);

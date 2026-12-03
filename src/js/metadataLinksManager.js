@@ -346,8 +346,15 @@ const metadataLinksManager = {
 
                 if (result.success) {
                     console.log('✅ metadataLinksManager: Local metadata file updated successfully');
+                    const projectDir = metadataPath.replace(/[\\/][^\\/]+$/, '');
+                    if (typeof window.electronAPI.regenerateReadmeHtml === 'function' && projectDir) {
+                        const readmeProjName = enhancedMetadata?.projectName
+                            || metadataPath.split(/[\\/]/).pop().replace(/-metadata\.json$/i, '')
+                            || projectDir.split(/[\\/]/).pop()
+                            || 'Project';
+                        await window.electronAPI.regenerateReadmeHtml(projectDir, enhancedMetadata, readmeProjName).catch(() => {});
+                    }
                     if (typeof window.electronAPI.upsertUserIndexProject === 'function') {
-                        const projectDir = metadataPath.replace(/[\\/][^\\/]+$/, '');
                         const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
                         await window.electronAPI.upsertUserIndexProject(projectDir, null, userInfo).catch(() => {});
                     }
