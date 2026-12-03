@@ -1873,6 +1873,43 @@ const visualizationManager = {
 
     // =================== KNOWLEDGE GRAPH (Hierarchical Tidy-Tree) ===================
 
+    // Reusable right-side Project Details panel markup (shared by Mermaid Lineage, Knowledge Graph & Lineage Tree)
+    _renderRightDetailsPanelHtml(options = {}) {
+        const includeFocusButton = options.includeFocusButton === true;
+        return `
+                    <div id="mermaidRightPanel" style="width: 390px; max-width: 42vw; border-left: 1px solid rgba(255,255,255,0.1); background: #181825; display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(255,255,255,0.03); border-bottom: 1px solid rgba(255,255,255,0.08); flex-shrink: 0;">
+                            <span id="mermaidRightPanelTitle" style="font-size: 0.82rem; font-weight: 700; color: #e2e8f0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">📋 Project Details</span>
+                            <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
+                                ${includeFocusButton ? `<button type="button" id="mermaidFocusHereBtn" class="btn btn-secondary btn-sm" style="display: none; padding: 2px 8px; font-size: 0.72rem; color: #fef08a; border-color: rgba(245,158,11,0.45);" title="Focus Mermaid Lineage graph on this project">
+                                    🎯 Focus Graph Here
+                                </button>` : ''}
+                            </div>
+                        </div>
+                        <div id="mermaidRightPanelContent" style="flex: 1; overflow-y: auto; padding: 12px;">
+                            <div style="color: #9ca3af; font-size: 0.85rem; padding: 16px 8px; text-align: center;">
+                                Click a project node in the graph to inspect or edit its metadata.
+                            </div>
+                        </div>
+                    </div>`;
+    },
+
+    _populateInitialVizRightPanel(data) {
+        const projects = Array.isArray(data?.projects) ? data.projects : [];
+        if (projects.length === 0) return;
+
+        const preferredPath = this.mermaidInspectedPath
+            || this.mermaidRootPath
+            || window.facetSearch?.selectedProjectPath
+            || window.facetSearch?.lastSelectedProjectPath
+            || window.projectScanner?.selectedProjectPath
+            || null;
+        const target = (preferredPath && projects.find(p => p.path === preferredPath)) || projects[0];
+        if (target) {
+            this._showMermaidProjectDetails(target, null);
+        }
+    },
+
     // Render Knowledge Graph visualization
     renderKnowledgeGraphVisualization(data) {
         console.log('🌌 Rendering Knowledge Graph (Tidy-Tree) visualization...');
@@ -1892,13 +1929,17 @@ const visualizationManager = {
         }
 
         container.innerHTML = `
-            <div style="height: 100%; display: flex; flex-direction: column;">
-                <div style="flex: 1; overflow: hidden; position: relative;">
-                    <div id="knowledgeGraphContainer" style="width: 100%; height: 100%;"></div>
+            <div style="height: 100%; display: flex; flex-direction: column; min-height: 0;">
+                <div style="flex: 1; display: flex; overflow: hidden; min-height: 0;">
+                    <div style="flex: 1; overflow: hidden; position: relative; min-width: 0;">
+                        <div id="knowledgeGraphContainer" style="width: 100%; height: 100%;"></div>
+                    </div>
+                    ${this._renderRightDetailsPanelHtml({ includeFocusButton: false })}
                 </div>
             </div>
         `;
 
+        this._populateInitialVizRightPanel(data);
         setTimeout(() => this.renderKnowledgeGraph(data), 50);
     },
 
@@ -1910,11 +1951,15 @@ const visualizationManager = {
         if (subtitleEl) {
             subtitleEl.textContent = 'Collapsible Data Lineage Tree';
         }
-        container.innerHTML = `<div style="height: 100%; display: flex; flex-direction: column;">
-            <div style="flex: 1; overflow: hidden; position: relative;">
-                <div id="lineageTreeContainer" style="width: 100%; height: 100%;"></div>
+        container.innerHTML = `<div style="height: 100%; display: flex; flex-direction: column; min-height: 0;">
+            <div style="flex: 1; display: flex; overflow: hidden; min-height: 0;">
+                <div style="flex: 1; overflow: hidden; position: relative; min-width: 0;">
+                    <div id="lineageTreeContainer" style="width: 100%; height: 100%;"></div>
+                </div>
+                ${this._renderRightDetailsPanelHtml({ includeFocusButton: false })}
             </div>
         </div>`;
+        this._populateInitialVizRightPanel(data);
         setTimeout(() => {
             if (window.renderMetaFoldLineageTree) {
                 window.renderMetaFoldLineageTree('lineageTreeContainer', data);
@@ -2588,17 +2633,7 @@ const visualizationManager = {
                         </div>
                     </div>
 
-                    <div id="mermaidRightPanel" style="width: 390px; max-width: 42vw; border-left: 1px solid rgba(255,255,255,0.1); background: #181825; display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(255,255,255,0.03); border-bottom: 1px solid rgba(255,255,255,0.08); flex-shrink: 0;">
-                            <span id="mermaidRightPanelTitle" style="font-size: 0.82rem; font-weight: 700; color: #e2e8f0;">📋 Project Details</span>
-                            <div style="display: flex; gap: 6px; align-items: center;">
-                                <button type="button" id="mermaidFocusHereBtn" class="btn btn-secondary btn-sm" style="display: none; padding: 2px 8px; font-size: 0.72rem; color: #fef08a; border-color: rgba(245,158,11,0.45);" title="Focus Mermaid Lineage graph on this project">
-                                    🎯 Focus Graph Here
-                                </button>
-                            </div>
-                        </div>
-                        <div id="mermaidRightPanelContent" style="flex: 1; overflow-y: auto; padding: 12px;"></div>
-                    </div>
+                    ${this._renderRightDetailsPanelHtml({ includeFocusButton: true })}
                 </div>
             </div>
         `;
@@ -2819,6 +2854,29 @@ const visualizationManager = {
                 }
             }
         });
+    },
+
+    showProjectDetailsByPath(projectPath) {
+        if (!projectPath) return false;
+        const norm = (p) => String(p || '').replace(/\\\\/g, '\\');
+        const targetNorm = norm(projectPath);
+        const pools = [
+            this.currentData?.projects,
+            window.facetSearch?.masterData,
+            window.projectScanner?.projects
+        ];
+        let project = null;
+        for (const pool of pools) {
+            if (!Array.isArray(pool)) continue;
+            project = pool.find(p => p && (p.path === projectPath || norm(p.path) === targetNorm));
+            if (project) break;
+        }
+        if (!project) return false;
+
+        this.mermaidInspectedPath = project.path;
+        const focusRoot = this.currentVisualizationType === 'mermaidlineage' ? this.mermaidRootPath : null;
+        this._showMermaidProjectDetails(project, focusRoot);
+        return true;
     },
 
     _showMermaidProjectDetails(project, currentRootPath = null) {

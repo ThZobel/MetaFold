@@ -172,3 +172,112 @@ test('Edit Metadata works independently in both Mermaid Visualization and Facet 
     assert.equal(projectInlineEditor.isEditing, false);
     assert.ok(mermaidPanel.innerHTML.includes('Project_Mermaid'), 'Cancel must restore Mermaid details view');
 });
+
+test('Visualize tab hides left sidebar for full-window layout and Knowledge Graph reuses Mermaid right details panel', () => {
+    const globalHandlersSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'js', 'globalHandlers.js'), 'utf8');
+    const vizManagerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'js', 'visualizationManager.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'css', 'components-extra.css'), 'utf8');
+    const vizTabHtml = fs.readFileSync(path.join(ROOT_DIR, 'src', 'components', 'tabs', 'visualize-data-tab.html'), 'utf8');
+
+    // 1. Verify CSS full-window rules and Facet Search back button
+    assert.ok(cssSrc.includes('body.visualize-mode .main-content'), 'CSS should expand main-content to full width in visualize mode');
+    assert.ok(cssSrc.includes('body.visualize-mode .visualization-container'), 'CSS should expand visualization-container to full height');
+    assert.ok(vizTabHtml.includes('🔍 Facet Search'), 'Visualize header should include a quick return button to Facet Search');
+
+    // 2. Verify switchMainTab toggles left & right sidebars, body.visualize-mode, and calls sidebarResizeManager
+    const switchStart = globalHandlersSrc.indexOf('window.switchMainTab = function (tabName) {');
+    const switchEnd = globalHandlersSrc.indexOf('// =================== TEMPLATE MODAL MANAGEMENT ===================');
+    const showSidebarStart = globalHandlersSrc.indexOf('window.showProjectMetadataInSidebar = function (projectPath) {');
+    const showSidebarEnd = globalHandlersSrc.indexOf('    if (!project) {', showSidebarStart);
+    assert.ok(switchStart >= 0 && switchEnd > switchStart);
+    assert.ok(showSidebarStart >= 0 && showSidebarEnd > showSidebarStart);
+
+    const classes = new Set();
+    const vizTabClasses = new Set();
+    const createTabClasses = new Set(['active']);
+    const leftSidebar = { style: { display: '' } };
+    const rightSidebar = { style: { display: '' } };
+    const vizRightPanelContent = { id: 'mermaidRightPanelContent', innerHTML: '' };
+    let resizeCalls = 0;
+    let routedPath = null;
+
+    const elements = {
+        leftSidebar: leftSidebar,
+        'left-sidebar-container': leftSidebar,
+        'right-sidebar-container': rightSidebar,
+        visualizeTabContent: {
+            classList: {
+                add: (c) => vizTabClasses.add(c),
+                remove: (c) => vizTabClasses.delete(c),
+                contains: (c) => vizTabClasses.has(c)
+            }
+        },
+        createTabContent: {
+            classList: {
+                add: (c) => createTabClasses.add(c),
+                remove: (c) => createTabClasses.delete(c),
+                contains: (c) => createTabClasses.has(c)
+            }
+        },
+        mermaidRightPanelContent: vizRightPanelContent
+    };
+
+    const sandbox = {
+        console: { log: () => {}, warn: () => {}, error: () => {} },
+        setTimeout: () => {},
+        document: {
+            body: {
+                classList: {
+                    toggle: (c, force) => { if (force) classes.add(c); else classes.delete(c); },
+                    contains: (c) => classes.has(c)
+                }
+            },
+            getElementById: (id) => elements[id] || null,
+            querySelectorAll: () => []
+        },
+        window: null
+    };
+    sandbox.window = sandbox;
+    sandbox.sidebarResizeManager = { updateMainContentWidth: () => { resizeCalls++; } };
+    sandbox.visualizationManager = {
+        init: () => {},
+        showProjectDetailsByPath: (p) => { routedPath = p; return true; }
+    };
+
+    const snippet = [
+        globalHandlersSrc.slice(switchStart, switchEnd),
+        globalHandlersSrc.slice(showSidebarStart, showSidebarEnd) + '\n};'
+    ].join('\n');
+    vm.runInNewContext(snippet, sandbox);
+
+    // Switch to visualize -> both sidebars hidden, body.visualize-mode set, resize updated
+    sandbox.switchMainTab('visualize');
+    assert.equal(leftSidebar.style.display, 'none', 'Left sidebar must be hidden in Visualize tab');
+    assert.equal(rightSidebar.style.display, 'none', 'Right sidebar must be hidden in Visualize tab');
+    assert.equal(classes.has('visualize-mode'), true, 'body.visualize-mode must be active');
+    assert.equal(resizeCalls, 1, 'sidebarResizeManager.updateMainContentWidth must run');
+
+    // Clicking a node in Knowledge Graph / Lineage Tree calls showProjectMetadataInSidebar -> routed to right details panel
+    sandbox.showProjectMetadataInSidebar('D:\\Projects\\Folder_test');
+    assert.equal(routedPath, 'D:\\Projects\\Folder_test', 'showProjectMetadataInSidebar must route to visualizationManager.showProjectDetailsByPath in Visualize tab');
+
+    // Switch back to create -> left & right sidebars restored
+    sandbox.switchMainTab('create');
+    assert.equal(leftSidebar.style.display, '', 'Left sidebar must be restored when leaving Visualize tab');
+    assert.equal(rightSidebar.style.display, '', 'Right sidebar must be restored when leaving Visualize tab');
+    assert.equal(classes.has('visualize-mode'), false, 'body.visualize-mode must be cleared');
+    assert.equal(resizeCalls, 2);
+
+    // 3. Verify Knowledge Graph and Lineage Tree reuse _renderRightDetailsPanelHtml
+    assert.ok(vizManagerSrc.includes('_renderRightDetailsPanelHtml('), 'visualizationManager must define shared _renderRightDetailsPanelHtml helper');
+    const kgBlock = vizManagerSrc.slice(
+        vizManagerSrc.indexOf('renderKnowledgeGraphVisualization(data) {'),
+        vizManagerSrc.indexOf('renderLineageTreeVisualization(data) {')
+    );
+    const ltBlock = vizManagerSrc.slice(
+        vizManagerSrc.indexOf('renderLineageTreeVisualization(data) {'),
+        vizManagerSrc.indexOf('renderKnowledgeGraph(data) {')
+    );
+    assert.ok(kgBlock.includes('this._renderRightDetailsPanelHtml('), 'Knowledge Graph must reuse shared right details panel');
+    assert.ok(ltBlock.includes('this._renderRightDetailsPanelHtml('), 'Lineage Tree must reuse shared right details panel');
+});

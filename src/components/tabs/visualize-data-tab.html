@@ -31,8 +31,13 @@
                     title="Export current visualization">
                     💾 Export
                 </button>
+                <button class="btn btn-secondary btn-small"
+                    onclick="window.switchMainTab('discover'); if(window.facetSearch && typeof window.facetSearch.openModal === 'function') window.facetSearch.openModal();"
+                    title="Return to Facet Search &amp; Project Discovery">
+                    🔍 Facet Search
+                </button>
                 <button class="btn btn-secondary btn-small" onclick="window.switchMainTab('create')"
-                    title="Close visualization and return">
+                    title="Close visualization and return to Create Project">
                     ✕ Close
                 </button>
             </div>

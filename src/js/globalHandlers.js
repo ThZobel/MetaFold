@@ -118,14 +118,22 @@ window.switchMainTab = function (tabName) {
             }
         }
 
-        // Toggle Right Sidebar (Integrations)
+        // Toggle Left & Right Sidebars (Visualize tab uses full-window layout like Facet Search)
+        const leftSidebar = document.getElementById('left-sidebar-container');
         const rightSidebar = document.getElementById('right-sidebar-container');
+        const isVisualize = tabName === 'visualize';
+
+        if (document.body) {
+            document.body.classList.toggle('visualize-mode', isVisualize);
+        }
+        if (leftSidebar) {
+            leftSidebar.style.display = isVisualize ? 'none' : '';
+        }
         if (rightSidebar) {
-            if (tabName === 'visualize') {
-                rightSidebar.style.display = 'none';
-            } else {
-                rightSidebar.style.display = '';
-            }
+            rightSidebar.style.display = isVisualize ? 'none' : '';
+        }
+        if (window.sidebarResizeManager && typeof window.sidebarResizeManager.updateMainContentWidth === 'function') {
+            window.sidebarResizeManager.updateMainContentWidth();
         }
 
         // Tab-specific initialization
@@ -2439,6 +2447,19 @@ window.testJSONCrackIntegration = async function () {
 
 // =================== SIDEBAR PROJECT METADATA VIEWER ===================
 window.showProjectMetadataInSidebar = function (projectPath) {
+    // In Visualize mode (full-window without left sidebar), reuse the right-hand Project Details panel
+    const vizTab = document.getElementById('visualizeTabContent');
+    const vizRightPanelContent = document.getElementById('mermaidRightPanelContent');
+    if (
+        vizTab && vizTab.classList.contains('active') &&
+        vizRightPanelContent &&
+        window.visualizationManager &&
+        typeof window.visualizationManager.showProjectDetailsByPath === 'function'
+    ) {
+        window.visualizationManager.showProjectDetailsByPath(projectPath);
+        return;
+    }
+
     const projectView = document.getElementById('sidebar-project-view');
     if (!projectView) return;
 
