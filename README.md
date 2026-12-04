@@ -131,8 +131,8 @@ Open local saved readme.html to inspect metadata and directly open your project 
 
 ## Quick Start
 
-1. Download the latest installer for **Windows**, **macOS**, or **Linux** from the [Releases page](https://github.com/ThZobel/MetaFold/releases).
-2. Check the **[Installation & Setup Guide](INSTALL.md)** for platform instructions, building from source, and importing [example templates](https://github.com/ThZobel/MetaFold/tree/main/templates).
+1. Download the latest installer for **Windows**, **macOS** (`arm64` Apple Silicon / `x64` Intel, macOS 13+), or **Linux** from the [Releases page](https://github.com/ThZobel/MetaFold/releases).
+2. Check the **[Installation & Setup Guide](INSTALL.md)** for platform instructions (including the [macOS Gatekeeper first-launch note](INSTALL.md#macos-first-launch-gatekeeper)), building from source, and importing [example templates](https://github.com/ThZobel/MetaFold/tree/main/templates).
 
 ---
 

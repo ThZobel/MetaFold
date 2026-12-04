@@ -209,8 +209,8 @@ jobs:
       - name: Build for macOS
         if: matrix.platform == 'mac'
         run: |
-          echo "=== Building for macOS ==="
-          npx electron-builder --mac --publish=never
+          echo "=== Building for macOS (arm64 + x64) ==="
+          npx electron-builder --mac --arm64 --x64 --publish=never
         working-directory: src
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -299,8 +299,19 @@ jobs:
           | :--- | :--- | :--- |
           | **Windows 10/11** | `MetaFold Setup *.exe` | Standard installer |
           | **Windows 7 SP1** | `*-win7.exe` | Legacy build (Electron 22) |
-          | **macOS** | `*.dmg` | Drag MetaFold to Applications |
+          | **macOS (Apple Silicon)** | `*-arm64.dmg` | M1–M4 Macs · macOS 13 (Ventura) or newer |
+          | **macOS (Intel 64-bit)** | `*.dmg` (non-`arm64`) | 64-bit Intel Macs (`x64`) · macOS 13 (Ventura) or newer |
           | **Linux** | `*.AppImage` / `*.deb` | `chmod +x` for AppImage |
+
+          ### 🍎 macOS Installation Note (Gatekeeper)
+
+          - **Supported Macs:** Apple Silicon (`arm64`) and 64-bit Intel (`x64`) running **macOS 13 (Ventura) or newer**. Older macOS versions and legacy 32-bit Macs are not supported.
+          - **First launch (unsigned build):** Because MetaFold is not notarized with a paid Apple Developer certificate, macOS Gatekeeper may block the app on first launch (*"MetaFold is damaged and can't be opened"* or *"cannot be opened because the developer cannot be verified"*).
+          - After dragging **MetaFold.app** into **Applications**, remove the browser download quarantine flag once in **Terminal**:
+            ```bash
+            xattr -cr /Applications/MetaFold.app
+            ```
+            Alternatively, try opening MetaFold once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
           ---
 
