@@ -13,8 +13,9 @@ MetaFold is a modular, local-first **Electron** application for Research Data Ma
 │ Electron Main Process (src/main.js)                                       │
 │  ├─ File System, Project Creation, Recursive Scanner, 2-Pass Lineage      │
 │  ├─ Project Metadata Store (src/js/main/projectMetadataStore.js)          │
+│  ├─ Template Loader & Per-User Defaults (src/js/main/template*.js)        │
 │  ├─ README HTML Generator + Integration Links (src/js/main/integration*)  │
-│  ├─ Native PKZIP Engine (zlib), BioFormats CLI Spawner, Webhook Sender    │
+│  ├─ Native PKZIP Engine (zlib), BioFormats CLI, Direct ZPL Printer        │
 │  ├─ Electron safeStorage (DPAPI) Credential Encryption                    │
 │  └─ Local OMERO Proxy Server (src/js/proxyManager.js)                     │
 └───────────────────────────────────▲───────────────────────────────────────┘
@@ -28,7 +29,7 @@ MetaFold is a modular, local-first **Electron** application for Research Data Ma
 │ Renderer Process (src/index.html)                                         │
 │  ├─ Dynamic HTML Component Loader (componentLoader.js + init_components)  │
 │  ├─ Window-scoped Vanilla JS Modules (src/js/*.js)                        │
-│  └─ Shared UMD Modules (src/js/shared/schemaVersion.js, markdownLite.js)  │
+│  └─ Shared UMD Modules (src/js/shared/: schemaVersion, templateUuid, …)   │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -48,7 +49,7 @@ MetaFold is a modular, local-first **Electron** application for Research Data Ma
 | `src/main.js` | Electron Main process entry point, native menus, and all `ipcMain.handle` endpoints. |
 | `src/preload.js` | ContextBridge exposing `window.electronAPI` (IPC) and `window.utils` (path/template helpers). |
 | `src/index.html` | Application shell, CSS imports, mount containers, and `<script>` load order. |
-| `src/package.json` | Dependencies and standard `electron-builder` config (Electron 38 for Windows 10/11, macOS, Linux). |
+| `src/package.json` | Dependencies and standard `electron-builder` config (Electron 45 for Windows 10/11, macOS arm64/x64, Linux). |
 | `src/electron-builder-win7.json` | Legacy build config pinning Electron `22.3.27` for Windows 7 SP1 (`npm run build-win7`). |
 
 ### 2.2 HTML Components (`src/components/`)
@@ -56,7 +57,7 @@ Injected at startup by `src/js/init_components.js`:
 
 | Mount Container (`index.html`) | Component File | Purpose |
 |--------------------------------|----------------|---------|
-| `#left-sidebar-container` | `components/sidebars/left-sidebar.html` | User switch, 4 template categories, template list (`#sidebar-template-view`), and Discovery project preview (`#sidebar-project-view`). |
+| `#left-sidebar-container` | `components/sidebars/left-sidebar.html` | Top bar (Theme, Template Options, Settings, User), `Templates / History` switcher, 4 template categories + search/scan, template list with floating `+` FAB, recent project history (`#sidebarProjectHistory`), and Discovery project preview (`#sidebar-project-view`). |
 | `#right-sidebar-container` | `components/sidebars/right-sidebar.html` | Path preview ("Project Info") and integration cards (eLabFTW, OMERO, RSpace, n8n). |
 | `#createTabContent` | `components/tabs/create-project-tab.html` | Target path, project name, dynamic metadata form, and folder structure preview. |
 | `#discoverTabContent` | `components/tabs/discover-projects-tab.html` | Project scanner, Living User Index, Facet Search view, and File Sidecar Scanner wizard. |
@@ -82,12 +83,16 @@ Injected at startup by `src/js/init_components.js`:
 | `src/main.js` | Main Process | Window lifecycle, file/folder creation, recursive project scanning (`scan-metafold-projects`), 2-pass lineage resolution, ID dictionary harvesting, Living User Index persistence (`user_index.json`), native PKZIP (`createZipBuffer`/`readZipBuffer`), BioFormats `showinf` execution, webhook dispatch, and `safeStorage` encryption. |
 | `src/js/main/projectMetadataStore.js` | `createProjectMetadataStore` | Mutex-locked (`withProjectLock`) reading, diffing, patching, changelog calculation, atomic saving, README regeneration, and User Index sync for existing projects (`update-project-metadata` IPC). Automatically syncs `[[Project]]` mentions in notes/text with the `related_to` field. |
 | `src/js/main/integrationLinks.js` | `integrationLinks` | Single source of truth for resolving and rendering the "Integration Links" block (eLabFTW, OMERO, RSpace) inside `<ProjectName>-README.html`. |
+| `src/js/main/templateFileLoader.js` | `loadTemplatesFromDirectory` | Recursively loads local and shared group template JSONs while filtering out non-template envelopes (`user_index.json`, profiles, sidecars, exports). |
+| `src/js/main/templateDefaultsFile.js` | `templateDefaultsFile` | Persists per-user template defaults (field values, paths, integrations) keyed by template UUID under `<metafoldDir>/user_defaults/<user>.json`. |
+| `src/js/main/zplPrinter.js` | `zplPrinter` | Zero-dependency ZPL label printer backend supporting raw TCP (Port 9100), Windows Win32 `winspool.Drv` RAW passthrough, and macOS/Linux CUPS (`lp -o raw`). |
 | `src/js/proxyManager.js` | `OMEROProxyServer` | Local HTTP proxy server bridging Renderer requests to OMERO webclient APIs; handles CSRF tokens, session cookies, and RFC 6454 `Origin`/`Referer` header sanitization. |
 
 ### 3.2 Shared Modules (Main + Renderer)
 | File | Global / Export | Responsibilities |
 |------|-----------------|------------------|
 | `src/js/shared/schemaVersion.js` | `window.metafoldSchema` | Defines `SCHEMA_VERSION` (`"0.1"`), `SCHEMA_TYPES`, `RESERVED_PROJECT_KEYS`, `getSchemaVersion()` (`"0.0"` fallback), and `isReservedProjectKey()`. |
+| `src/js/shared/templateUuid.js` | `window.metafoldTemplateUuid` | RFC 4122 UUID v4 generation, normalization, HID barcode keyboard-layout auto-correction, and URI parsing for `metafold:tpl:<uuid>` / `metafold:proj:<uuid>`. |
 | `src/js/shared/markdownLite.js` | `window.markdownLite` | Safe, HTML-escaped micro-markdown parser/renderer supporting headings, lists, interactive task checkboxes (`- [ ]`), `#tags`, `[[Project Name]]` mentions, URLs, and clickable Windows/UNC paths. |
 
 ### 3.3 App Bootstrap, UI Shell & Utilities
@@ -108,21 +113,31 @@ Injected at startup by `src/js/init_components.js`:
 ### 3.4 Templates & Community Hub
 | File | Global | Responsibilities |
 |------|--------|------------------|
-| `src/js/templateManager.js` | `window.templateManager` | Loads, saves, filters, and renders templates from `~/MetaFold/Templates/`; manages active template state and UI modes (`writeFilesOnly`, `multipleFolders`). |
+| `src/js/templateManager.js` | `window.templateManager` | Loads, saves, filters, and renders templates from `~/MetaFold/Templates/`; manages active template state (auto-expanding active description, right-click Template Options) and UI modes (`writeFilesOnly`, `multipleFolders`). |
 | `src/js/templateTypeManager.js` | `window.templateTypeManager` | Manages the 4 customizable local template categories (`category1`–`category4`). |
-| `src/js/templateModal.js` | `window.templateModal` | Controller for the 3-tab Template Editor modal (metadata fields, dynamic folder structure tags `[Field Label]`, community sharing metadata). |
-| `src/js/communityManager.js` | `window.communityManager` | Fetches & caches `templates-index.json` from GitHub (`MetaFold-Templates`), manages the 4 fixed community categories (`Systems`, `Protocols`, `Experiments`, `Workflows`), collections, and `TagPicker`. |
+| `src/js/templateDefaultsStore.js` | `window.templateDefaultsStore` | Layers personal per-UUID defaults (field values, paths, integrations) over local, shared, and repository templates without mutating shared template files. |
+| `src/js/templateModal.js` | `window.templateModal` | Controller for the 3-tab Template Editor modal (metadata fields, folder structure & execution mode, community sharing metadata). |
+| `src/js/templateFieldLibrary.js` | `window.templateFieldLibrary` | Split-view Field Library inside `#templateModal` to browse, search, and copy pure field/group definitions (without stored values) from existing templates via 1-click or Drag & Drop. |
+| `src/js/templateResolver.js` | `window.templateResolver` | Offline-first template UUID resolver (local own → local shared group → custom repositories → official community repo). |
+| `src/js/templateQrModal.js` | `window.templateQrModal` | Offline QR & DataMatrix label modal (`metafold:tpl:<uuid>`) via vendored ZXing with SVG/PNG export and direct ZPL label printing. |
+| `src/js/templateRepositoriesSettings.js` | *(Settings controller)* | Manages Settings → General → Template Repositories (official + custom GitHub/HTTP repos, priority ordering, encrypted tokens, connectivity checks). |
+| `src/js/communityManager.js` | `window.communityManager` | Fetches & caches `templates-index.json` from configured repositories (`MetaFold-Templates` & custom repos), manages the 4 fixed community categories (`Systems`, `Protocols`, `Experiments`, `Workflows`), collections, and `TagPicker`. |
 | `src/js/uploadModal.js` | `window.uploadModal` | Validates and formats templates for one-click submission to GitHub Issues. |
-| `src/js/enhancedActions.js` | `window.enhancedActions` | Bulk template import/export menus and template action helpers. |
+| `src/js/enhancedActions.js` | `window.enhancedActions` | Slide-out Template Actions panel (duplicate, export, QR code, community upload, bulk import, storage info, delete). |
 
-### 3.5 Project Creation, Forms & Inline Editing
+### 3.5 Project Creation, Forms, Reuse & Inline Editing
 | File | Global | Responsibilities |
 |------|--------|------------------|
-| `src/js/projectManager.js` | `window.projectManager` | Orchestrates project creation, resolves dynamic `[Field]` folder placeholders (`processDynamicFolderStructure`), injects RDM provenance, writes `<ProjectName>-metadata.json` & `<ProjectName>-README.html`, and triggers active integrations. |
-| `src/js/experimentForm.js` | `window.experimentForm` | Renders the dynamic metadata form from template definitions (text, number, date, dropdown, checkbox, email, 5-star `rating`, `id_anchor`, `derived_from`, `related_to`, and collapsible `group` accordions). Collects nested JSON payloads (`collectData()`). |
-| `src/js/metadataEditor.js` | `window.metadataEditor` | Field builder and drag-and-drop ordering inside the Template Modal and form. |
+| `src/js/projectManager.js` | `window.projectManager` | Orchestrates project creation, Extend/Folder/Derived-Reuse contexts, draft-template sessions (`openProjectAsDraftTemplate`), dynamic `[Field]` folder placeholders (`processDynamicFolderStructure`), RDM provenance, `<ProjectName>-metadata.json` & `<ProjectName>-README.html`, and active integrations. |
+| `src/js/experimentForm.js` | `window.experimentForm` | Renders the dynamic metadata form from template definitions or loaded projects (`renderLoadedProject`), supports 1-click promotion of project draft templates (`saveDraftAsTemplate`), and collects nested JSON payloads (`collectData()`). |
+| `src/js/metadataEditor.js` | `window.metadataEditor` | Field builder, ontology term preservation, and drag-and-drop ordering (including library drops) inside the Template Modal. |
+| `src/js/startScreen.js` | `window.startScreen` | Start-screen folder drop zone / picker, selected-folder chip, and dedicated Reuse Mode panel (`#mfStartDerivedChip`). |
+| `src/js/scanRouter.js` | `window.scanRouter` | Central context-aware router and background HID / `F2` scanner listener for `metafold:tpl:` and `metafold:proj:` codes, quick-scan modal, and scanned-project actions modal. |
+| `src/js/projectResolver.js` | `window.projectResolver` | Offline-first project resolver (by UUID, folder, or `user_index.json` entry; prefers fresh disk JSON with offline fallback), original-template lookup, and loaded-project actions (Load & Edit, Reuse, Extend, Discover). |
+| `src/js/projectFieldImporter.js` | `window.projectFieldImporter` | Exact-key field matcher & confirmation modal for copying fields from existing projects into open templates (with optional `derived_from` link & 1-click Undo), plus "Reuse all project fields" draft-template builder (`buildDraftTemplateFromProject`). |
+| `src/js/projectHistoryManager.js` | `window.projectHistoryManager` | Left-sidebar `Templates / History` switcher listing the latest 15 projects from `user_index.json` (sorted by `updated_at`/`created_at`), live filter, and direct Load/Edit selection. |
 | `src/js/codeScannerModal.js` | `window.codeScannerModal` | Webcam scanner for QR codes, DataMatrix, and 1D lab barcodes via native `BarcodeDetector` + `@zxing/library` (`src/js/vendor/zxing.min.js`). |
-| `src/js/metadataLoader.js` | `window.metadataLoader` | Loads existing `<ProjectName>-metadata.json` files back into the Create Project form to update metadata or retroactively push to integrations. |
+| `src/js/metadataLoader.js` | `window.metadataLoader` | Loads existing `<ProjectName>-metadata.json` files into the Create Project form to update metadata or retroactively push to integrations. |
 | `src/js/projectInlineEditor.js` | `window.projectInlineEditor` | In-place editing of project metadata, project renaming, field addition/deletion, and integration re-sync inside the Discovery Details Panel (`#facetRightPanel`). |
 | `src/js/noteComposer.js` | `window.noteComposer` | Modal and micro-markdown toolbar for adding/editing categorized lab notes (`general`, `observation`, `deviation`, `retrospective`) with `#tag` and `[[Project]]` autocomplete and live task-checkbox toggling. |
 | `src/js/projectValidation.js` | `window.projectValidation` | Input validation for project names, paths, and required metadata fields. |
@@ -182,7 +197,8 @@ When `projectManager.createProject()` runs:
 2. **Metadata Payload**: `experimentForm.collectData()` builds the metadata object. Fields inside a template **Group** are nested under their group key (`{ "Microscopy": { ... } }`).
 3. **Envelope & Provenance**: `main.js` writes `<ProjectName>-metadata.json` (and `ReadyToImport.json` when applicable) using schema version `"0.1"` (`src/js/shared/schemaVersion.js`), injecting `provenance` (from `profileManager.js`) and `System.*` tracking fields (`System.ProjectAbsolutePath`, `System.UpdateHistory`, `System.LastUpdatedBy`, `System.LastUpdatedAt`).
 4. **HTML README**: `main.js` generates `<ProjectName>-README.html` with formatted metadata tables, 5-star SVG ratings, rendered micro-markdown notes, and integration links (`src/js/main/integrationLinks.js`).
-5. **Living User Index & ID Dictionary**: The new project is automatically upserted into `~/MetaFold/Templates/user_index.json` and any `id_anchor` / `projectName` is added to the user's `id_dictionary_<user>.json`.
+5. **Living User Index & ID Dictionary**: The new project is automatically upserted into `~/MetaFold/Templates/user_index.json` (feeding both Discover and the left-sidebar Project History) and any `id_anchor` / `projectName` is added to the user's `id_dictionary_<user>.json`.
+6. **Project History & Reuse Flows**: Selecting a project in the left-sidebar **History** opens it directly in Load & Edit mode with footer actions (**Reuse**, **Extend**, **Discover**). Entering **Reuse Mode** (from History, folder drop, or barcode scan) lets users either map matching fields into any existing/original template or load all project fields as an unsaved draft template (`isProjectDraftTemplate`) with 1-click **Save as Template**.
 
 ### 4.2 Discovery, Inline Editing & Notes (`discover-projects-tab`)
 - **Living User Index**: Opening the **Discover Projects** tab loads `user_index.json` directly into `facetSearch.js` without prompting for a file. Users can scan additional folders (`scan-metafold-projects` IPC) to merge projects into the index, optionally inheriting parent folder metadata (ISA hierarchy).
@@ -204,11 +220,12 @@ When `projectManager.createProject()` runs:
 - **RO-Crate 1.1 Export (`roCrateManager.js` + `roCrateValidator.js`)**: Validates FAIR metadata requirements and exports a standard `ro-crate-metadata.json` (JSON-LD) alongside an HTML preview.
 
 ### 4.4 Storage Layout & User/Group Portability
-- **Persistent Data Root**: `~/MetaFold/Templates/` stores:
+- **Persistent Data Root**: `~/MetaFold/Templates/` (and sibling `~/MetaFold/user_defaults/`) stores:
   - `users.json` & `groups.json` (RDM profiles, preferences; **never** contains passwords)
   - `user_index.json` (Living User Index of discovered/created projects)
   - `id_dictionary_<user>.json` (Autocomplete dictionary for `derived_from`)
   - `<Group>/<User>/*.json` (Template files)
+  - `../user_defaults/<user>.json` (Per-UUID personal template defaults)
 - **Portability (`profileManager.js`)**: Users or groups (including their templates) can be exported and imported as a self-contained `.zip` archive (via the built-in `zlib` PKZIP engine in `main.js`), folder, or single `.json` bundle.
 - **Credentials**: Passwords and API keys are encrypted locally in `%APPDATA%/MetaFold` via Electron `safeStorage` (DPAPI) + user password entropy.
 
@@ -234,5 +251,6 @@ All JSON files read or written by MetaFold are formally specified in [`docs/sche
 4. **Theme Parity**: Any new UI component or modal must support both Dark Mode (default in `base.css`) and Light Mode (`body.light-mode` in `light-theme.css` or the feature's stylesheet).
 5. **Verification & Tests**:
    - Schema contract tests: `node tests/schema-contract.test.js`
+   - Unit & workflow tests: `node --test tests/project-history.test.js tests/scan-workflow.test.js tests/template-field-library.test.js tests/shared-templates.test.js tests/template-edit-structure.test.js tests/template-uuid-resolver.test.js tests/zpl-printer.test.js`
    - End-to-End & DOM harness tests: `node tests/e2e/test_runner.js`
    - Scratch/temporary files created during agent tasks must be placed in `temp_files/` (git-ignored) and cleaned up when done.

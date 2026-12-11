@@ -271,6 +271,10 @@ const templateManager = {
             return;
         }
 
+        if (window.projectHistoryManager && window.projectHistoryManager.activeView === 'history') {
+            window.projectHistoryManager.setView('templates');
+        }
+
         this.showSearchingStatus();
 
         this.searchState.debounceTimer = setTimeout(() => {
@@ -1109,6 +1113,15 @@ const templateManager = {
             return;
         }
 
+        if (this.currentTemplate.isProjectDraftTemplate) {
+            if (infoElement) {
+                infoElement.textContent = `📋 Draft Template: ${this.currentTemplate.name} (Unsaved)`;
+                infoElement.className = 'template-info info';
+            }
+            updateRightSidebarDates(null, null);
+            return;
+        }
+
         const template = this.currentTemplate;
         updateRightSidebarDates(
             template.createdAt,
@@ -1377,6 +1390,9 @@ const templateManager = {
         console.log('🔄 Deselecting current template...');
         this.selectedIndex = -1;
         this.currentTemplate = null;
+        if (this.manuallyCollapsedTemplateKeys) {
+            this.manuallyCollapsedTemplateKeys.clear();
+        }
 
         // Reset form completely
         if (window.experimentForm && window.experimentForm.resetFormForNewTemplate) {
@@ -1411,6 +1427,7 @@ const templateManager = {
         const stayInExtend = !exitExtend && window.projectManager?.extendContext?.active;
 
         if (!stayInExtend) {
+            window.projectManager?.resetSetupHeaderToDefault?.();
             if (detailsElement) {
                 detailsElement.style.display = 'none';
             }
@@ -1457,6 +1474,13 @@ const templateManager = {
 
         this.selectedIndex = index;
         this.currentTemplate = template;
+        if (this.manuallyCollapsedTemplateKeys) {
+            this.manuallyCollapsedTemplateKeys.clear();
+        }
+
+        if (!window.projectManager?.extendContext?.active) {
+            window.projectManager?.resetSetupHeaderToDefault?.();
+        }
 
         // If selected template belongs to a different category (e.g. from cross-category search), sync the active category tab
         const templateCategory = template.category || 'category1';
@@ -1833,6 +1857,7 @@ const templateManager = {
         const editBtn = document.querySelector('.actions button[onclick*="editCurrentTemplate"]');
         const deleteBtn = document.querySelector('.actions button[onclick*="deleteCurrentTemplate"]');
         const canEdit = Boolean(this.currentTemplate && this.currentTemplate.isOwn);
+        const canDelete = Boolean(this.currentTemplate && this.currentTemplate.isOwn && !this.currentTemplate.isProjectDraftTemplate);
 
         if (editBtn) {
             editBtn.disabled = !canEdit;
@@ -1841,9 +1866,9 @@ const templateManager = {
         }
 
         if (deleteBtn) {
-            deleteBtn.disabled = !canEdit;
-            deleteBtn.style.opacity = canEdit ? '1' : '0.5';
-            deleteBtn.title = canEdit ? 'Delete this template' : 'Can only delete your own templates';
+            deleteBtn.disabled = !canDelete;
+            deleteBtn.style.opacity = canDelete ? '1' : '0.5';
+            deleteBtn.title = canDelete ? 'Delete this template' : 'Can only delete your own saved templates';
         }
     },
 
@@ -2220,6 +2245,16 @@ const templateManager = {
         }
 
         if (window.templateModal) {
+            if (this.currentTemplate.isProjectDraftTemplate) {
+                const draftCopy = JSON.parse(JSON.stringify(this.currentTemplate));
+                // Sanitize suggested name to match templateModal validation (/^[a-zA-Z0-9_\-\s]+$/)
+                if (draftCopy.name) {
+                    draftCopy.name = String(draftCopy.name).replace(/[^a-zA-Z0-9_\-\s]/g, ' ').replace(/\s+/g, ' ').trim() || 'Reused Template';
+                }
+                window.templateModal.openForEdit(-1, draftCopy);
+                return;
+            }
+
             const editingIndex = this.templates.findIndex(t =>
                 t.name === this.currentTemplate.name &&
                 t.createdBy === this.currentTemplate.createdBy
@@ -2485,7 +2520,7 @@ const templateManager = {
                     <h3 style="color: #6b7280; margin-bottom: 0.5rem;">${typeLabel}</h3>
                     <p style="color: #9ca3af; margin-bottom: 1.5rem;">${emptyMessage}</p>
                     ${!this.searchState.isSearching ? `
-                        <button onclick="document.getElementById('createTemplateBtn').click()" 
+                        <button onclick="showTemplateModal()" 
                                 style="background: #8b5cf6; color: white; border: none; padding: 12px 24px; 
                                     border-radius: 8px; cursor: pointer; font-weight: 500;">
                             + Create ${currentType === 'folders' ? 'Folder' : 'Experiment'} Template
@@ -2531,7 +2566,9 @@ const templateManager = {
 
             const hasAccordionBody = Boolean(displayDescription || creatorMeta || copyLink);
             const tplKey = String(`${template.isOwn ? 'own' : 'shared'}_${template.createdBy || ''}_${template.id || template.name}_${index}`);
-            const isExpanded = Boolean(this.expandedTemplateKeys && this.expandedTemplateKeys.has(tplKey));
+            const isExpanded = isSelected
+                ? !(this.manuallyCollapsedTemplateKeys && this.manuallyCollapsedTemplateKeys.has(tplKey))
+                : Boolean(this.expandedTemplateKeys && this.expandedTemplateKeys.has(tplKey));
             const searchResultClass = this.searchState.isSearching ? 'search-result' : '';
             const featureIconsHtml = this.getTemplateFeatureIconsHtml(template);
             const safeFullTitle = this.escapeHtml(template.name || '');
@@ -2541,7 +2578,7 @@ const templateManager = {
                     data-is-own="${template.isOwn}"
                     data-template-index="${index}"
                     data-template-key="${this.escapeHtml(tplKey)}"
-                    oncontextmenu="event.preventDefault(); event.stopPropagation(); templateManager.toggleAllTemplateAccordions();">
+                    oncontextmenu="templateManager.handleTemplateContextMenu(${index}, event);">
                     <div class="template-header">
                         <div class="template-cat-bars" title="${this.escapeHtml(categoryConfig?.name || category)}">
                             <span style="width: 6px; background: ${catColor};"></span>
@@ -2550,7 +2587,7 @@ const templateManager = {
                         </div>
                         <div class="template-info">
                             <div class="template-title-row">
-                                <h3 title="${safeFullTitle}">
+                                <h3 title="${safeFullTitle} (Right-click for Template Options)">
                                     <span class="template-name-text">${displayName}</span>
                                     ${!template.isOwn ? '<span class="shared-badge">shared</span>' : ''}
                                 </h3>
@@ -2560,7 +2597,7 @@ const templateManager = {
                                         <button type="button" class="template-accordion-btn"
                                             onclick="event.stopPropagation(); templateManager.toggleTemplateAccordion('${this.escapeHtml(tplKey)}', this);"
                                             oncontextmenu="event.preventDefault(); event.stopPropagation(); templateManager.toggleAllTemplateAccordions();"
-                                            title="Klick: Details ein-/ausklappen · Rechtsklick: Alle ein-/ausklappen"
+                                            title="Click: Expand/collapse details · Right-click arrow: Expand/collapse all"
                                             aria-expanded="${isExpanded}">
                                             ${isExpanded ? '▾' : '▸'}
                                         </button>
@@ -2586,17 +2623,45 @@ const templateManager = {
         this.updateSearchStatus();
     },
 
+    handleTemplateContextMenu(index, event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        // Ensure the right-clicked template is active so Template Options operates on it
+        if (this.selectedIndex !== index || !this.currentTemplate) {
+            this.select(index);
+        }
+        if (window.enhancedActions && typeof window.enhancedActions.openMoreMenu === 'function') {
+            window.enhancedActions.openMoreMenu();
+        } else if (typeof window.toggleMoreMenu === 'function') {
+            window.toggleMoreMenu();
+        }
+    },
+
     toggleTemplateAccordion(tplKey, btnEl) {
         if (!this.expandedTemplateKeys) {
             this.expandedTemplateKeys = new Set();
         }
+        if (!this.manuallyCollapsedTemplateKeys) {
+            this.manuallyCollapsedTemplateKeys = new Set();
+        }
         const item = btnEl?.closest('.template-item');
         const body = item?.querySelector('.template-accordion-body');
-        const willExpand = !this.expandedTemplateKeys.has(tplKey);
+        const isActiveItem = Boolean(item && item.classList.contains('active'));
+        const currentlyExpanded = item
+            ? item.classList.contains('expanded')
+            : (isActiveItem ? !this.manuallyCollapsedTemplateKeys.has(tplKey) : this.expandedTemplateKeys.has(tplKey));
+        const willExpand = !currentlyExpanded;
+
         if (willExpand) {
             this.expandedTemplateKeys.add(tplKey);
+            this.manuallyCollapsedTemplateKeys.delete(tplKey);
         } else {
             this.expandedTemplateKeys.delete(tplKey);
+            if (isActiveItem) {
+                this.manuallyCollapsedTemplateKeys.add(tplKey);
+            }
         }
         if (item) item.classList.toggle('expanded', willExpand);
         if (body) body.style.display = willExpand ? 'block' : 'none';

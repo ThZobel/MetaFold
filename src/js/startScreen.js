@@ -181,33 +181,81 @@
             });
         },
 
-        /** Shows the selected source project on the start screen for "New derived / reuse project". */
+        /** Shows the dedicated Reuse Mode panel on the start screen for "New derived / reuse project". */
         renderDerivedChip() {
             if (typeof document === 'undefined') return;
             const chip = document.getElementById('mfStartDerivedChip');
+            const defaultView = document.getElementById('mfStartDefaultView');
             if (!chip) return;
 
             const ctx = window.projectManager?.derivedSourceContext;
             if (!ctx || !ctx.active || !ctx.resolved) {
+                chip.classList.remove('mf-start-reuse-panel');
                 chip.style.display = 'none';
                 chip.innerHTML = '';
+                if (defaultView) defaultView.style.display = '';
                 return;
             }
+
+            if (defaultView) defaultView.style.display = 'none';
 
             const projName = ctx.resolved.projectName || ctx.resolved.uuid || 'Project';
             const sameTplBtnLabel = ctx.templateName
                 ? `Use same template ("${ctx.templateName}")`
                 : 'Use same template as source project';
 
+            let fieldCount = null;
+            if (window.projectFieldImporter?.buildDraftTemplateFromProject) {
+                try {
+                    const preview = window.projectFieldImporter.buildDraftTemplateFromProject(ctx.resolved, {
+                        templateName: ctx.templateName,
+                        tplRef: ctx.tplRef
+                    });
+                    fieldCount = preview.fieldEntries ? preview.fieldEntries.length : null;
+                } catch (_) {}
+            } else if (window.projectFieldImporter?.extractSourceFields) {
+                try {
+                    fieldCount = window.projectFieldImporter.extractSourceFields(ctx.resolved.metadata).totalSourceFields;
+                } catch (_) {}
+            }
+
+            const metaParts = [];
+            if (typeof fieldCount === 'number' && fieldCount > 0) {
+                metaParts.push(`${fieldCount} field${fieldCount === 1 ? '' : 's'}`);
+            }
+            if (ctx.templateName) {
+                metaParts.push(`Template: ${ctx.templateName}`);
+            }
+
+            chip.classList.add('mf-start-reuse-panel');
             chip.innerHTML = `
-                <div class="mf-start-folder-chip-main">
-                    <span class="mf-start-folder-chip-label">Source project · New derived / reuse</span>
-                    <strong class="mf-start-derived-name" title="${escHtml(ctx.resolved.projectDir || projName)}">${escHtml(projName)}</strong>
-                </div>
-                <div class="mf-start-folder-chip-hint">Select any template on the left to start the new project.</div>
-                <div class="mf-start-derived-actions">
-                    ${ctx.tplRef ? `<button type="button" class="btn btn-secondary btn-small" id="mfStartUseSameTplBtn">${escHtml(sameTplBtnLabel)}</button>` : ''}
+                <div class="mf-reuse-header">
+                    <div class="mf-reuse-header-left">
+                        <span class="mf-reuse-badge">Reuse mode</span>
+                        <strong class="mf-start-derived-name" title="${escHtml(ctx.resolved.projectDir || projName)}">${escHtml(projName)}</strong>
+                        ${metaParts.length > 0 ? `<div class="mf-reuse-meta">${escHtml(metaParts.join(' · '))}</div>` : ''}
+                    </div>
                     <button type="button" class="mf-text-link mf-text-link-quiet" id="mfStartDerivedClearBtn">Cancel</button>
+                </div>
+
+                <div class="mf-reuse-section">
+                    <div class="mf-reuse-section-title">Map into an existing template</div>
+                    <div class="mf-reuse-section-hint">Select a template on the left to transfer matching fields and link <code>derived_from</code>.</div>
+                    ${ctx.tplRef ? `
+                        <div class="mf-reuse-section-actions">
+                            <button type="button" class="btn btn-secondary btn-small" id="mfStartUseSameTplBtn">${escHtml(sameTplBtnLabel)}</button>
+                        </div>
+                    ` : ''}
+                </div>
+
+                <div class="mf-reuse-divider"><span>or</span></div>
+
+                <div class="mf-reuse-section">
+                    <div class="mf-reuse-section-title">Reuse all project fields</div>
+                    <div class="mf-reuse-section-hint">Load all fields and values from this project, with the option to save as a new template.</div>
+                    <div class="mf-reuse-section-actions">
+                        <button type="button" class="btn btn-small mf-reuse-all-btn" id="mfStartReuseAllFieldsBtn">Reuse</button>
+                    </div>
                 </div>
             `;
             chip.style.display = 'flex';
@@ -216,6 +264,16 @@
                 const tplRes = await window.projectResolver?.resolveAndOpenTemplateForProject?.(ctx.resolved);
                 if (!tplRes || !tplRes.success) {
                     this._notify(tplRes?.message || 'Original template could not be found. Pick any template on the left instead.', 'error');
+                }
+            });
+            document.getElementById('mfStartReuseAllFieldsBtn')?.addEventListener('click', () => {
+                if (window.projectFieldImporter?.openReuseAllFieldsModal) {
+                    window.projectFieldImporter.openReuseAllFieldsModal(ctx.resolved, {
+                        templateName: ctx.templateName,
+                        tplRef: ctx.tplRef
+                    });
+                } else {
+                    this._notify('Project field importer is not available.', 'error');
                 }
             });
             document.getElementById('mfStartDerivedClearBtn')?.addEventListener('click', () => {

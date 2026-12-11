@@ -1023,6 +1023,54 @@ body.light-mode {
     color: #4b5563 !important;
 }
 
+/* Reuse Mode Panel (Light Mode) */
+.light-mode .mf-start-reuse-panel {
+    background: #faf8ff !important;
+    border-color: #c4b5fd !important;
+    box-shadow: 0 8px 24px rgba(124, 58, 237, 0.1) !important;
+}
+
+.light-mode .mf-reuse-header {
+    border-bottom-color: #e5e7eb !important;
+}
+
+.light-mode .mf-reuse-badge {
+    color: #5b21b6 !important;
+    background: #ede9fe !important;
+    border-color: #c4b5fd !important;
+}
+
+.light-mode .mf-reuse-meta {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-reuse-section {
+    background: #ffffff !important;
+    border-color: #e5e7eb !important;
+}
+
+.light-mode .mf-reuse-section-title {
+    color: #111827 !important;
+}
+
+.light-mode .mf-reuse-section-hint {
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-reuse-section-hint code {
+    background: #ede9fe !important;
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-reuse-divider {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-reuse-divider::before,
+.light-mode .mf-reuse-divider::after {
+    background: #d1d5db !important;
+}
+
 /* Compact Project Configuration Cards (Light Mode) */
 .light-mode .enhanced-setup {
     background: #ffffff !important;
@@ -1072,4 +1120,293 @@ body.light-mode {
     background: #ffffff !important;
     border-color: #d1d5db !important;
     color: #111827 !important;
+}
+
+/* Template Field Library Split-View (Light Mode) */
+.light-mode .mf-field-lib-toggle-btn.is-active {
+    background: #ede9fe !important;
+    border-color: #7c3aed !important;
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-field-lib-pane {
+    background: #f9fafb !important;
+    border-color: #ddd6fe !important;
+}
+
+.light-mode .mf-field-lib-header,
+.light-mode .mf-field-lib-footer {
+    background: #f3f4f6 !important;
+    border-color: #e5e7eb !important;
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-field-lib-title {
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-field-lib-close {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-field-lib-close:hover {
+    background: #e5e7eb !important;
+    color: #111827 !important;
+}
+
+.light-mode .mf-field-lib-search {
+    background: #ffffff !important;
+    border-color: #d1d5db !important;
+    color: #111827 !important;
+}
+
+.light-mode .mf-field-lib-scope-btn {
+    background: #ffffff !important;
+    border-color: #d1d5db !important;
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-field-lib-scope-btn.active {
+    background: #ede9fe !important;
+    border-color: #7c3aed !important;
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-field-lib-tpl {
+    background: #ffffff !important;
+    border-color: #e5e7eb !important;
+}
+
+.light-mode .mf-field-lib-tpl-header {
+    background: #f9fafb !important;
+    color: #111827 !important;
+}
+
+.light-mode .mf-field-lib-tpl-header:hover {
+    background: #f5f3ff !important;
+}
+
+.light-mode .mf-field-lib-chevron {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-field-lib-source-badge {
+    background: #ecfeff !important;
+    color: #0e7490 !important;
+    border-color: #a5f3fc !important;
+}
+
+.light-mode .mf-field-lib-count {
+    background: #e5e7eb !important;
+    color: #374151 !important;
+}
+
+.light-mode .mf-field-lib-tpl-body {
+    border-top-color: #e5e7eb !important;
+}
+
+.light-mode .mf-field-lib-group {
+    background: #faf8ff !important;
+    border-color: #ddd6fe !important;
+}
+
+.light-mode .mf-field-lib-group-header {
+    background: #f5f3ff !important;
+}
+
+.light-mode .mf-field-lib-group-title {
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-field-lib-item {
+    background: #ffffff !important;
+    border-color: #e5e7eb !important;
+}
+
+.light-mode .mf-field-lib-item:hover:not(.is-added) {
+    border-color: #8b5cf6 !important;
+    background: #f5f3ff !important;
+}
+
+.light-mode .mf-field-lib-item.is-added {
+    background: #ecfdf5 !important;
+    border-color: #a7f3d0 !important;
+}
+
+.light-mode .mf-field-lib-item-label {
+    color: #111827 !important;
+}
+
+.light-mode .mf-field-lib-item-meta,
+.light-mode .mf-field-lib-empty {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-field-lib-add-btn,
+.light-mode .mf-field-lib-add-group-btn {
+    background: #ede9fe !important;
+    border-color: #c4b5fd !important;
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-field-lib-add-btn:hover,
+.light-mode .mf-field-lib-add-group-btn:hover {
+    background: #ddd6fe !important;
+    border-color: #7c3aed !important;
+}
+
+.light-mode .mf-field-lib-added-badge {
+    color: #047857 !important;
+    background: #d1fae5 !important;
+    border-color: #6ee7b7 !important;
+}
+
+.light-mode #metadataFields.mf-library-drop-active {
+    border-color: #7c3aed !important;
+    background: #f5f3ff !important;
+}
+
+/* Left Sidebar Header Controls, Floating '+' FAB & Project History */
+.light-mode .mf-header-icon-btn {
+    background: #f3f4f6 !important;
+    border-color: #d1d5db !important;
+    color: #374151 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+}
+
+.light-mode .mf-header-icon-btn:hover {
+    background: #e5e7eb !important;
+    border-color: #9ca3af !important;
+    color: #111827 !important;
+}
+
+.light-mode .mf-header-tpl-options-btn.active {
+    background: linear-gradient(135deg, #7c3aed, #8b5cf6) !important;
+    border-color: #6d28d9 !important;
+    color: #ffffff !important;
+}
+
+.light-mode .mf-header-divider {
+    background: #e2e8f0 !important;
+}
+
+.light-mode .mf-new-template-fab {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.94), rgba(147, 51, 234, 0.94)) !important;
+    border-color: rgba(255, 255, 255, 0.65) !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 16px rgba(124, 58, 237, 0.28), 0 2px 6px rgba(15, 23, 42, 0.14) !important;
+}
+
+.light-mode .mf-new-template-fab:hover {
+    background: linear-gradient(135deg, #6d28d9, #7c3aed) !important;
+    box-shadow: 0 10px 22px rgba(124, 58, 237, 0.36), 0 3px 8px rgba(15, 23, 42, 0.18) !important;
+}
+
+.light-mode .mf-history-search {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #111827 !important;
+}
+
+.light-mode .mf-history-search:focus {
+    border-color: #7c3aed !important;
+    background: #ffffff !important;
+}
+
+.light-mode .mf-history-search-icon,
+.light-mode .mf-history-count {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-history-refresh-btn {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-history-refresh-btn:hover {
+    background: #f5f3ff !important;
+    border-color: #8b5cf6 !important;
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-history-item {
+    background: #ffffff !important;
+    border-color: #e5e7eb !important;
+    color: #1f2937 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+}
+
+.light-mode .mf-history-item:hover {
+    background: #f9fafb !important;
+    border-color: #d1d5db !important;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05) !important;
+}
+
+.light-mode .mf-history-item.active {
+    background: rgba(124, 58, 237, 0.1) !important;
+    border-color: #7c3aed !important;
+}
+
+.light-mode .mf-history-item-icon {
+    color: #7c3aed !important;
+}
+
+.light-mode .mf-history-item-name {
+    color: #1f2937 !important;
+}
+
+.light-mode .mf-history-item-time,
+.light-mode .mf-history-item-sub {
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-history-tpl {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-history-empty {
+    background: #f9fafb !important;
+    border-color: #d1d5db !important;
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-history-empty-title {
+    color: #1f2937 !important;
+}
+
+.light-mode .mf-history-discover-btn {
+    background: #ede9fe !important;
+    border-color: #c4b5fd !important;
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-history-discover-btn:hover {
+    background: #ddd6fe !important;
+    border-color: #7c3aed !important;
+}
+
+.light-mode .mf-sidebar-segmented {
+    background: #f1f5f9 !important;
+    border-color: #e2e8f0 !important;
+}
+
+.light-mode .mf-sidebar-seg-btn {
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-sidebar-seg-btn:hover:not(.active) {
+    color: #111827 !important;
+    background: rgba(15, 23, 42, 0.04) !important;
+}
+
+.light-mode .mf-sidebar-seg-btn.active {
+    background: #ffffff !important;
+    border-color: rgba(124, 58, 237, 0.35) !important;
+    color: #6d28d9 !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+}
+
+.light-mode .mf-sidebar-seg-btn.active svg {
+    color: #7c3aed !important;
 }

@@ -60,6 +60,12 @@ const projectScanner = {
             if (badge && res && res.success) {
                 badge.textContent = (res.projects || []).length;
             }
+            if (res && res.success && window.projectHistoryManager) {
+                window.projectHistoryManager.projects = res.projects || [];
+                if (window.projectHistoryManager.activeView === 'history' && typeof window.projectHistoryManager.renderList === 'function') {
+                    window.projectHistoryManager.renderList();
+                }
+            }
         } catch (err) {
             console.warn('Could not update User Index badge:', err);
         }

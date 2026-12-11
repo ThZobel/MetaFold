@@ -6756,12 +6756,28 @@ async function parseMetaFoldProject(projectPath, metadataFilename) {
         // Extract integrations safely before deletion
         const integrations = cleanMetadata.metafold_integration?.external_links || cleanMetadata.integrations || metadata.metafold_integration?.external_links || metadata.integrations || null;
 
-        // Extract template category before deletion (for ISA / facet search)
+        // Extract template category & name before deletion (for ISA / facet search / history)
         const templateCategory =
             cleanMetadata.template?.category ||
             metadata.template?.category ||
             cleanMetadata.templateInfo?.category ||
             metadata.templateInfo?.category ||
+            null;
+        const templateName =
+            cleanMetadata.template?.name ||
+            metadata.template?.name ||
+            cleanMetadata.templateInfo?.name ||
+            metadata.templateInfo?.name ||
+            null;
+        const createdAtMeta =
+            metadata.created_at ||
+            metadata.provenance?.createdAt ||
+            cleanMetadata.provenance?.createdAt ||
+            null;
+        const updatedAtMeta =
+            metadata.updated_at ||
+            metadata['System.LastUpdatedAt']?.value ||
+            cleanMetadata['System.LastUpdatedAt']?.value ||
             null;
         const schemaVersion = metafoldSchema.getSchemaVersion(metadata);
 
@@ -6803,6 +6819,9 @@ async function parseMetaFoldProject(projectPath, metadataFilename) {
             metadataFieldCount: metadataFieldCount,
             created: created.toISOString(),
             modified: modified.toISOString(),
+            ...(createdAtMeta ? { created_at: createdAtMeta } : {}),
+            ...(updatedAtMeta ? { updated_at: updatedAtMeta } : {}),
+            ...(templateName ? { templateName } : {}),
             size: totalSize,
             hasReadme: hasReadme,
             readmeFilename: readmeFilename,  // NEW: Add README filename

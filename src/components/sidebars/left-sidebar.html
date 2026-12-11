@@ -12,20 +12,36 @@
 ">
             <h1 style="margin: 0; font-size: 1.5rem;">MetaFold</h1>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px; position: relative;">
+        <div style="display: flex; align-items: center; gap: 6px; position: relative;">
             <!-- Theme Toggle -->
-            <button class="btn btn-secondary" onclick="window.toggleTheme()"
-                style="padding: 8px 12px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 6px;"
+            <button class="btn btn-secondary mf-header-icon-btn" onclick="window.toggleTheme()"
                 title="Toggle Light/Dark Mode">
                 <span id="themeToggleIcon">☀️</span>
             </button>
-            
+
+            <span class="mf-header-divider" aria-hidden="true"></span>
+
+            <!-- Template Options Button (distinct icon, same size & style as Settings) -->
+            <button id="sidebarMoreMenuTrigger" class="btn btn-secondary mf-header-icon-btn mf-header-tpl-options-btn"
+                onclick="toggleMoreMenu()"
+                title="Template Options — Duplicate, Export, QR Code, Import &amp; Storage"
+                aria-label="Template Options">
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="2.2" width="12" height="11.6" rx="1.6"/>
+                    <path d="M5 6h6"/>
+                    <circle cx="9.2" cy="6" r="1.15" fill="currentColor" stroke="none"/>
+                    <path d="M5 10h6"/>
+                    <circle cx="6.8" cy="10" r="1.15" fill="currentColor" stroke="none"/>
+                </svg>
+            </button>
+
             <!-- Settings Button als Zahnradsymbol -->
-            <button class="btn btn-secondary" onclick="showSettingsModal()"
-                style="padding: 8px 12px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 6px;"
-                title="Settings">
+            <button class="btn btn-secondary mf-header-icon-btn" onclick="showSettingsModal()"
+                title="App Settings">
                 ⚙️
             </button>
+
+            <span class="mf-header-divider" aria-hidden="true"></span>
 
             <!-- Compact User Avatar Button -->
             <button id="userMenuBtn" class="btn btn-secondary" onclick="toggleUserMenuPopover(event)"
@@ -62,66 +78,91 @@
         </div>
     </div>
 
-    <!-- Template Management Buttons - NEUE VERSION -->
-    <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-        <button class="btn" onclick="showTemplateModal()" style="flex: 1;">New Template</button>
-        <button class="more-menu-trigger sidebar-more-btn" onclick="toggleMoreMenu()" id="sidebarMoreMenuTrigger">
-            <span>⚙️</span>
-            <span style="font-size: 0.85rem;">Templ. Options</span>
+    <!-- Top Mode Switcher: Templates / History -->
+    <div id="sidebarModeSegmented" class="mf-sidebar-segmented" role="tablist" aria-label="Sidebar view">
+        <button type="button"
+            id="sidebarModeTemplatesBtn"
+            class="mf-sidebar-seg-btn active"
+            role="tab"
+            aria-selected="true"
+            title="Templates — Local and shared templates"
+            onclick="window.projectHistoryManager && window.projectHistoryManager.setView('templates')">
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.6"/>
+                <path d="M2.2 6.2h11.6"/>
+                <path d="M6.8 6.2v7.6"/>
+            </svg>
+            <span>Templates</span>
+        </button>
+        <button type="button"
+            id="sidebarModeHistoryBtn"
+            class="mf-sidebar-seg-btn"
+            role="tab"
+            aria-selected="false"
+            title="History — Recently created &amp; updated projects"
+            onclick="window.projectHistoryManager && window.projectHistoryManager.setView('history')">
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.5 8a5.5 5.5 0 1 0 1.4-3.7L2.2 6"/>
+                <path d="M2.2 2.8V6h3.2"/>
+                <path d="M8 5.2V8l2 1.2"/>
+            </svg>
+            <span>History</span>
         </button>
     </div>
 
-    <!-- Template Type Selector - ENHANCED 4-Category Grid -->
-    <div class="template-type-selector" style="margin-top: 8px;">
-        <!-- Row 1: Category 1 & 2 -->
-        <button class="template-type-btn active" onclick="switchTemplateType('category1')" id="category1TypeBtn"
-            title="Templates for main projects">
-            🎯 Main-Project
-        </button>
-        <button class="template-type-btn" onclick="switchTemplateType('category2')" id="category2TypeBtn"
-            title="Templates for sub-projects">
-            📊 Sub-Project
-        </button>
+    <!-- Template-only controls (hidden in History mode) -->
+    <div id="sidebarTemplateControls">
+        <!-- Template Type Selector - ENHANCED 4-Category Grid -->
+        <div class="template-type-selector" style="margin-top: 10px;">
+            <!-- Row 1: Category 1 & 2 -->
+            <button class="template-type-btn active" onclick="switchTemplateType('category1')" id="category1TypeBtn"
+                title="Templates for main projects">
+                🎯 Main-Project
+            </button>
+            <button class="template-type-btn" onclick="switchTemplateType('category2')" id="category2TypeBtn"
+                title="Templates for sub-projects">
+                📊 Sub-Project
+            </button>
 
-        <!-- Row 2: Category 3 & 4 -->
-        <button class="template-type-btn" onclick="switchTemplateType('category3')" id="category3TypeBtn"
-            title="Templates for actions">
-            ⚡ Action
-        </button>
-        <button class="template-type-btn" onclick="switchTemplateType('category4')" id="category4TypeBtn"
-            title="Miscellaneous templates">
-            📋 Misc
-        </button>
-    </div>
+            <!-- Row 2: Category 3 & 4 -->
+            <button class="template-type-btn" onclick="switchTemplateType('category3')" id="category3TypeBtn"
+                title="Templates for actions">
+                ⚡ Action
+            </button>
+            <button class="template-type-btn" onclick="switchTemplateType('category4')" id="category4TypeBtn"
+                title="Miscellaneous templates">
+                📋 Misc
+            </button>
+        </div>
 
-    <!-- Template Search (placed below the 4 categories) -->
-    <div class="template-search" style="margin-top: 10px; margin-bottom: 4px;">
-        <div class="search-container" style="position: relative;">
-            <div style="display: flex; align-items: center; gap: 6px;">
-                <input type="text" id="templateSearchInput" placeholder="🔍 Search or scan..."
-                    onInput="templateManager.handleSearch()" onFocus="templateManager.showSearchSuggestions()"
-                    onBlur="templateManager.hideSearchSuggestions()"
-                    onkeydown="templateManager.handleSearchKeydown(event)" style="
-               flex: 1;
-               min-width: 0;
-               padding: 8px 12px;
-               background: rgba(255, 255, 255, 0.08);
-               border: 1px solid rgba(255, 255, 255, 0.2);
-               border-radius: 8px;
-               color: #e0e0e0;
-               font-size: 13px;
-               transition: all 0.3s ease;
-           ">
-                <button type="button" id="scanTemplateCodeBtn" class="btn btn-secondary mf-sidebar-scan-btn"
-                    onclick="templateManager.openTemplateScanner()"
-                    title="Scan Template or Project code with camera"
-                    aria-label="Scan Template or Project code with camera">
-                    📷
-                </button>
-            </div>
+        <!-- Template Search (placed below the 4 categories) -->
+        <div class="template-search" style="margin-top: 10px; margin-bottom: 4px;">
+            <div class="search-container" style="position: relative;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <input type="text" id="templateSearchInput" placeholder="🔍 Search or scan..."
+                        onInput="templateManager.handleSearch()" onFocus="templateManager.showSearchSuggestions()"
+                        onBlur="templateManager.hideSearchSuggestions()"
+                        onkeydown="templateManager.handleSearchKeydown(event)" style="
+                   flex: 1;
+                   min-width: 0;
+                   padding: 8px 12px;
+                   background: rgba(255, 255, 255, 0.08);
+                   border: 1px solid rgba(255, 255, 255, 0.2);
+                   border-radius: 8px;
+                   color: #e0e0e0;
+                   font-size: 13px;
+                   transition: all 0.3s ease;
+               ">
+                    <button type="button" id="scanTemplateCodeBtn" class="btn btn-secondary mf-sidebar-scan-btn"
+                        onclick="templateManager.openTemplateScanner()"
+                        title="Scan Template or Project code with camera"
+                        aria-label="Scan Template or Project code with camera">
+                        📷
+                    </button>
+                </div>
 
-            <!-- Search Suggestions Dropdown -->
-            <div id="searchSuggestions" style="
+                <!-- Search Suggestions Dropdown -->
+                <div id="searchSuggestions" style="
     position: absolute;
     top: 100%;
     left: 0;
@@ -136,28 +177,76 @@
     overflow-y: auto;
     margin-top: 4px;
 ">
-                <!-- Suggestions will be populated by JavaScript -->
+                    <!-- Suggestions will be populated by JavaScript -->
+                </div>
             </div>
-        </div>
 
-        <!-- Search Status -->
-        <div id="searchStatus" style="
+            <!-- Search Status -->
+            <div id="searchStatus" style="
 margin-top: 4px;
 font-size: 0.72rem;
 color: #6b7280;
 text-align: center;
 display: none;
 "></div>
+        </div>
     </div>
 </div>
 
-<!-- TEMPLATE LIST - Enhanced with Search Results -->
-<div id="templateList">
-    <div class="empty-state">
-        <svg fill="currentColor" viewBox="0 0 20 20">
-            <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path>
+<!-- SIDEBAR LIST HOST (Templates + Floating '+' FAB | Project History) -->
+<div id="sidebarListHost" class="mf-sidebar-list-host">
+    <!-- TEMPLATE LIST - Enhanced with Search Results -->
+    <div id="templateList">
+        <div class="empty-state">
+            <svg fill="currentColor" viewBox="0 0 20 20">
+                <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"></path>
+            </svg>
+            <p>No templates available yet.<br>Create your first template!</p>
+        </div>
+    </div>
+
+    <!-- FLOATING '+' BUTTON: New Template (visible in Templates mode only) -->
+    <button type="button"
+        id="newTemplateFabBtn"
+        class="mf-new-template-fab"
+        onclick="showTemplateModal()"
+        title="New Template"
+        aria-label="Create New Template">
+        <svg viewBox="0 0 16 16" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3.2v9.6M3.2 8h9.6"/>
         </svg>
-        <p>No templates available yet.<br>Create your first template!</p>
+    </button>
+
+    <!-- PROJECT HISTORY VIEW (Toggled via top Segmented Switch) -->
+    <div id="sidebarProjectHistory" class="mf-sidebar-history" style="display: none;">
+        <div class="mf-history-toolbar">
+            <div class="mf-history-search-wrap">
+                <svg class="mf-history-search-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="7" cy="7" r="4.5"/>
+                    <path d="M10.5 10.5L14 14"/>
+                </svg>
+                <input type="text"
+                    id="projectHistorySearchInput"
+                    class="mf-history-search"
+                    placeholder="Filter recent projects…"
+                    autocomplete="off"
+                    oninput="window.projectHistoryManager && window.projectHistoryManager.handleSearchInput(this.value)"
+                    onkeydown="window.projectHistoryManager && window.projectHistoryManager.handleSearchKeydown(event)">
+            </div>
+            <span id="projectHistoryCount" class="mf-history-count"></span>
+            <button type="button"
+                id="projectHistoryRefreshBtn"
+                class="mf-history-refresh-btn"
+                onclick="window.projectHistoryManager && window.projectHistoryManager.loadAndRender()"
+                title="Refresh project history"
+                aria-label="Refresh project history">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6L13.8 6"/>
+                    <path d="M13.8 2.8V6h-3.2"/>
+                </svg>
+            </button>
+        </div>
+        <div id="projectHistoryList" class="mf-history-list" role="list" aria-label="Recent projects"></div>
     </div>
 </div>
 </div>

@@ -68,6 +68,9 @@ window.formatDisplayValue = function (rawFieldOrVal, options = {}) {
 
 window.switchTemplateType = function (type) {
     try {
+        if (window.projectHistoryManager && window.projectHistoryManager.activeView === 'history') {
+            window.projectHistoryManager.setView('templates');
+        }
         if (window.templateTypeManager && window.templateTypeManager.switchType) {
             window.templateTypeManager.switchType(type);
 
@@ -137,7 +140,11 @@ window.switchMainTab = function (tabName) {
         }
 
         // Tab-specific initialization
-        if (tabName === 'discover') {
+        if (tabName === 'create') {
+            if (window.projectHistoryManager && typeof window.projectHistoryManager.refreshIfVisible === 'function') {
+                window.projectHistoryManager.refreshIfVisible();
+            }
+        } else if (tabName === 'discover') {
             console.log('📁 Initializing Discovery tab (opening Facet Search directly)...');
             if (window.projectScanner) {
                 window.projectScanner.init();

@@ -27,15 +27,25 @@
 
         <!-- Tab 1: Metadata Fields (Default Active) -->
         <div id="metadataContent" class="tab-content active">
-            <div class="form-group">
-                <label>Metadata Fields:</label>
-                <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
-                    <button class="btn btn-secondary btn-small" onclick="addMetadataField()">+ Add Field</button>
-                    <button class="btn btn-secondary btn-small" onclick="loadJsonMetadata()">📂 Load JSON</button>
+            <div class="mf-metadata-split-layout">
+                <aside id="mfFieldLibraryPane" class="mf-field-lib-pane" style="display: none;"
+                    aria-label="Field Library from existing templates"></aside>
+                <div class="mf-metadata-editor-pane">
+                    <div class="form-group">
+                        <label>Metadata Fields:</label>
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
+                            <button type="button" class="btn btn-secondary btn-small" onclick="addMetadataField()">+ Add Field</button>
+                            <button type="button" class="btn btn-secondary btn-small" onclick="loadJsonMetadata()">📂 Load JSON</button>
+                            <button type="button" id="toggleFieldLibraryBtn" class="btn btn-secondary btn-small mf-field-lib-toggle-btn"
+                                onclick="window.templateFieldLibrary && window.templateFieldLibrary.toggle()"
+                                aria-pressed="false"
+                                title="Browse and add fields or groups from your existing templates">🧩 From Templates</button>
+                        </div>
+                    </div>
+
+                    <div id="metadataFields"></div>
                 </div>
             </div>
-
-            <div id="metadataFields"></div>
         </div>
 
         <!-- Tab 2: Folder Structure & Execution Mode (Optional) -->

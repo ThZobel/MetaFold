@@ -751,3 +751,113 @@ test('projectFieldImporter.addDerivedFromFieldToOpenTemplate adds canonical deri
         global.window = prevWindow;
     }
 });
+
+test('projectFieldImporter.buildDraftTemplateFromProject extracts groups & fields, resets project-unique values, and respects derived_from opt-in', () => {
+    const projUuid = '77777777-8888-4999-8aaa-bbbbbbbbbbbb';
+    const resolved = {
+        found: true,
+        uuid: projUuid,
+        projectName: 'Confocal_Run_04',
+        projectDir: 'D:\\Microscopy\\Confocal_Run_04',
+        source: 'disk',
+        metadata: {
+            schemaVersion: '0.1',
+            schemaType: 'metafold-project-metadata',
+            metafold_project_id: projUuid,
+            projectName: 'Confocal_Run_04',
+            provenance: { creator: { username: 'alice' } },
+            metafold_integration: { external_links: { elabftw: 'https://elab.local/1' } },
+            'System.ProjectAbsolutePath': 'D:\\Microscopy\\Confocal_Run_04',
+            id_anchor: { type: 'id_anchor', label: 'Sample ID', value: 'S-04' },
+            notes_markdown: { type: 'notes', label: 'Notes', value: 'Old run note' },
+            Microscopy: {
+                objective: { type: 'dropdown', label: 'Objective', value: '63x Oil', options: ['20x', '63x Oil'] },
+                laser_power: { type: 'number', label: 'Laser Power', value: 12, unit: '%' }
+            },
+            OptionalGroup: {
+                empty_note: { type: 'text', label: 'Empty Note', value: '' }
+            },
+            operator: { type: 'text', label: 'Operator', value: 'Thomas' }
+        }
+    };
+
+    // 1. Default with linkDerivedFrom = true: keeps all fields, resets project-unique values, auto-adds derived_from
+    const builtLinked = projectFieldImporter.buildDraftTemplateFromProject(resolved, {
+        linkDerivedFrom: true,
+        templateName: 'Confocal_Imaging',
+        tplRef: { uuid: '11111111-2222-4333-8444-555555555555', name: 'Confocal_Imaging', category: 'category2' }
+    });
+
+    assert.equal(builtLinked.template.isProjectDraftTemplate, true);
+    assert.equal(builtLinked.template.isLoadedProject, false);
+    assert.equal(builtLinked.template.name, 'Confocal_Imaging');
+    assert.equal(builtLinked.template.category, 'category2');
+
+    const f = builtLinked.template.metadata.fields;
+    assert.equal(f.Microscopy_group?.type, 'group');
+    assert.equal(f.objective?.type, 'dropdown');
+    assert.deepEqual(f.objective?.options, ['20x', '63x Oil']);
+    assert.equal(f.objective?.originalKey, 'objective');
+    assert.equal(f.laser_power?.unit, '%');
+    assert.equal(f.operator?.value, 'Thomas');
+
+    // Reserved envelope & system keys must never leak into draft template fields
+    assert.equal(f.provenance, undefined);
+    assert.equal(f.metafold_integration, undefined);
+    assert.equal(f.metafold_project_id, undefined);
+    assert.equal(f['System.ProjectAbsolutePath'], undefined);
+
+    // Project-unique fields keep structure but reset values
+    assert.ok(f.id_anchor);
+    assert.equal(f.id_anchor.value, '');
+    assert.equal(builtLinked.initialValues.id_anchor, undefined);
+    assert.ok(f.notes_markdown);
+    assert.equal(f.notes_markdown.value, '');
+    assert.equal(builtLinked.initialValues.notes_markdown, undefined);
+
+    // derived_from auto-added and targeted at the source project
+    assert.equal(builtLinked.derivedFromFieldKey, 'derived_from');
+    assert.equal(f.derived_from?.type, 'derived_from');
+    assert.equal(builtLinked.derivedFromLinkTarget?.id, projUuid);
+    assert.equal(builtLinked.derivedFromLinkTarget?.name, 'Confocal_Run_04');
+
+    // 2. includedFieldKeys: user can check empty fields (kept empty) and uncheck fields/groups (omitted + empty groups pruned)
+    const builtCustom = projectFieldImporter.buildDraftTemplateFromProject(resolved, {
+        includedFieldKeys: new Set(['operator', 'empty_note', 'id_anchor']),
+        linkDerivedFrom: false
+    });
+    assert.equal(builtCustom.derivedFromLinkTarget, null);
+    assert.equal(builtCustom.template.metadata.fields.derived_from, undefined);
+    assert.equal(builtCustom.template.metadata.fields.Microscopy_group, undefined, 'Group with no checked children should be pruned');
+    assert.equal(builtCustom.template.metadata.fields.objective, undefined);
+    assert.ok(builtCustom.template.metadata.fields.OptionalGroup_group, 'Group with checked empty child should remain');
+    assert.ok(builtCustom.template.metadata.fields.empty_note, 'Checked empty field should be included');
+    assert.equal(builtCustom.template.metadata.fields.empty_note.value, '');
+    assert.equal(builtCustom.initialValues.empty_note, undefined);
+    assert.ok(builtCustom.template.metadata.fields.id_anchor, 'Checked project-unique field should be included empty');
+    assert.equal(builtCustom.template.metadata.fields.id_anchor.value, '');
+    assert.equal(builtCustom.initialValues.operator, 'Thomas');
+});
+
+test('Reuse mode start screen, confirmation modal, opaque sticky header, and 1-click Save as Template wiring are present', () => {
+    const fs = require('node:fs');
+    const createTabHtml = fs.readFileSync(path.join(ROOT_DIR, 'src', 'components', 'tabs', 'create-project-tab.html'), 'utf8');
+    const startScreenSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'js', 'startScreen.js'), 'utf8');
+    const scanRouterSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'js', 'scanRouter.js'), 'utf8');
+    const footerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'js', 'tabFooterControl.js'), 'utf8');
+    const formSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'js', 'experimentForm.js'), 'utf8');
+    const componentsCss = fs.readFileSync(path.join(ROOT_DIR, 'src', 'css', 'components.css'), 'utf8');
+
+    assert.ok(createTabHtml.includes('id="mfStartDefaultView"'));
+    assert.ok(startScreenSrc.includes('mf-start-reuse-panel'));
+    assert.ok(startScreenSrc.includes('Map into an existing template'));
+    assert.ok(startScreenSrc.includes('Reuse all project fields'));
+    assert.ok(startScreenSrc.includes('id="mfStartReuseAllFieldsBtn">Reuse</button>'));
+    assert.ok(startScreenSrc.includes('mfStartReuseAllFieldsBtn'));
+    assert.ok(scanRouterSrc.includes("'mfReuseAllFieldsModal'"));
+    assert.ok(footerSrc.includes('isProjectDraftTemplate'));
+    assert.ok(footerSrc.includes('Save as Template'));
+    assert.ok(formSrc.includes('saveDraftAsTemplate'));
+    assert.ok(componentsCss.includes('background: #29293e;'));
+    assert.ok(componentsCss.includes('border-collapse: separate;'));
+});

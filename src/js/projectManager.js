@@ -140,12 +140,9 @@ const projectManager = {
     },
 
     /**
-     * Exit Extend Project Mode and restore normal Create Project inputs.
+     * Restore the standard Project Configuration header & folder-structure section visibility.
      */
-    clearExtendContext(resetInputs = true) {
-        const wasActive = !!(this.extendContext && this.extendContext.active);
-        this.extendContext = null;
-
+    resetSetupHeaderToDefault() {
         const headerTitle = document.getElementById('setupHeaderTitle');
         const headerSubtitle = document.getElementById('setupHeaderSubtitle');
         const deselectBtn = document.getElementById('deselectTemplateBtn');
@@ -155,9 +152,18 @@ const projectManager = {
             deselectBtn.innerHTML = '<span>✕</span> Deselect Template';
             deselectBtn.title = 'Deselect template and return to start view';
         }
-
         const folderStructureSection = document.getElementById('folderStructureSection');
         if (folderStructureSection) folderStructureSection.style.display = '';
+    },
+
+    /**
+     * Exit Extend Project Mode and restore normal Create Project inputs.
+     */
+    clearExtendContext(resetInputs = true) {
+        const wasActive = !!(this.extendContext && this.extendContext.active);
+        this.extendContext = null;
+
+        this.resetSetupHeaderToDefault();
 
         const extendPrompt = document.getElementById('extendSelectTemplatePrompt');
         if (extendPrompt) extendPrompt.style.display = 'none';
@@ -357,6 +363,185 @@ const projectManager = {
                 });
             }
         }, 40);
+
+        return true;
+    },
+
+    /**
+     * Open a resolved project directly as an unsaved draft template containing all of its metadata fields.
+     * Keeps path & project name empty so Create Project always creates a fresh project, and enables
+     * 1-click "Save as Template" in the footer bar.
+     */
+    openProjectAsDraftTemplate(resolvedProject, options = {}) {
+        if (!resolvedProject || !resolvedProject.found) return false;
+        if (!window.projectFieldImporter?.buildDraftTemplateFromProject) return false;
+
+        if (this.extendContext && this.extendContext.active) {
+            this.clearExtendContext(false);
+        }
+        if (this.folderContext && this.folderContext.active) {
+            this.clearFolderContext(true);
+        }
+        if (this.derivedSourceContext && this.derivedSourceContext.active) {
+            this.clearDerivedSourceContext(true);
+        }
+
+        if (typeof window.switchMainTab === 'function') {
+            window.switchMainTab('create');
+        }
+
+        const built = window.projectFieldImporter.buildDraftTemplateFromProject(resolvedProject, options);
+        const { template: draftTemplate, initialValues, derivedFromLinkTarget, fieldEntries } = built;
+
+        // Reset any previous form state before mounting draft template
+        if (window.experimentForm?.resetFormForNewTemplate) {
+            window.experimentForm.resetFormForNewTemplate();
+        }
+
+        if (window.templateManager) {
+            window.templateManager.selectedIndex = -1;
+            window.templateManager.currentTemplate = draftTemplate;
+            window.templateManager.renderList();
+            window.templateManager.updateTemplateInfo();
+            if (typeof window.templateManager.updateActionButtons === 'function') {
+                window.templateManager.updateActionButtons();
+            }
+        }
+
+        const placeholderEl = document.getElementById('templatePlaceholder');
+        const detailsEl = document.getElementById('templateDetails');
+        const formDiv = document.getElementById('experimentForm');
+        if (placeholderEl) placeholderEl.style.display = 'none';
+        if (detailsEl) detailsEl.style.display = 'block';
+        if (formDiv) formDiv.style.display = 'block';
+
+        const folderStructureSection = document.getElementById('folderStructureSection');
+        if (folderStructureSection) folderStructureSection.style.display = 'none';
+
+        const extendPrompt = document.getElementById('extendSelectTemplatePrompt');
+        if (extendPrompt) extendPrompt.style.display = 'none';
+
+        const extendHint = document.getElementById('extendProjectHint');
+        if (extendHint) extendHint.style.display = 'none';
+
+        const scanProjBtn = document.getElementById('scanProjectForFieldsBtn');
+        if (scanProjBtn) scanProjBtn.style.display = '';
+
+        // Clear target path & project name so the user never accidentally overwrites the source project
+        const targetPathInput = document.getElementById('targetPath');
+        if (targetPathInput) {
+            targetPathInput.value = '';
+            targetPathInput.readOnly = false;
+            targetPathInput.style.opacity = '';
+            targetPathInput.title = 'Enter or browse for the base directory';
+        }
+        const browseBtn = document.getElementById('browseTargetPathBtn');
+        if (browseBtn) {
+            browseBtn.disabled = false;
+            browseBtn.style.opacity = '';
+        }
+        const projectNameInput = document.getElementById('projectName');
+        if (projectNameInput) {
+            projectNameInput.value = '';
+            projectNameInput.readOnly = false;
+            projectNameInput.style.opacity = '';
+            projectNameInput.title = 'Enter a name for your new project';
+        }
+        const onlyIntCb = document.getElementById('onlyIntegrations');
+        if (onlyIntCb) onlyIntCb.checked = false;
+        const onlyIntContainer = document.getElementById('onlyIntegrationsContainer');
+        if (onlyIntContainer) onlyIntContainer.style.display = 'flex';
+        const multiFolderSection = document.getElementById('multiFolderSection');
+        if (multiFolderSection) multiFolderSection.style.display = 'none';
+        const baseDirectorySection = document.getElementById('baseDirectorySection');
+        if (baseDirectorySection) baseDirectorySection.style.display = '';
+
+        // Update setup header clearly for draft mode
+        const headerTitle = document.getElementById('setupHeaderTitle');
+        const headerSubtitle = document.getElementById('setupHeaderSubtitle');
+        const deselectBtn = document.getElementById('deselectTemplateBtn');
+        if (headerTitle) headerTitle.textContent = `New Project from "${resolvedProject.projectName || 'Project'}"`;
+        if (headerSubtitle) headerSubtitle.textContent = 'All fields loaded from source project · Unsaved template (use "Save as Template" below to keep it)';
+        if (deselectBtn) {
+            deselectBtn.innerHTML = '<span>✕</span> Exit Draft';
+            deselectBtn.title = 'Discard draft template and return to start view';
+        }
+
+        // Render form from draft metadata and populate selected values
+        if (window.experimentForm?.render) {
+            window.experimentForm.render(draftTemplate.metadata);
+        }
+
+        const fieldsMap = draftTemplate.metadata?.fields || {};
+        for (const [fieldKey, val] of Object.entries(initialValues || {})) {
+            const fieldDef = fieldsMap[fieldKey];
+            if (!fieldDef) continue;
+            window.projectFieldImporter._writeFieldValueToDom(fieldKey, fieldDef.type, val, { highlight: false });
+        }
+
+        // Apply derived_from lineage pill if user checked the box
+        let linkedDerived = false;
+        if (derivedFromLinkTarget && window.experimentForm?.addTagToField) {
+            const safeId = 'field_' + (window.experimentForm.createSafeId
+                ? window.experimentForm.createSafeId(derivedFromLinkTarget.fieldKey)
+                : String(derivedFromLinkTarget.fieldKey).replace(/[^a-zA-Z0-9-_]/g, '_'));
+            window.experimentForm.addTagToField(
+                safeId,
+                derivedFromLinkTarget.fieldKey,
+                derivedFromLinkTarget.id,
+                null,
+                {
+                    id: derivedFromLinkTarget.id,
+                    name: derivedFromLinkTarget.name,
+                    type: 'project'
+                }
+            );
+            linkedDerived = true;
+        }
+
+        if (window.experimentForm?.updateFilenamePreview) {
+            window.experimentForm.updateFilenamePreview();
+        }
+        if (typeof this.updatePathPreview === 'function') {
+            this.updatePathPreview();
+        }
+        if (typeof window.updateFooterVisibility === 'function') {
+            window.updateFooterVisibility();
+        }
+
+        // Show concise info banner at top of metadata form
+        const banner = document.getElementById('mfProjectImportBanner');
+        if (banner) {
+            const totalFields = Object.values(fieldsMap).filter(f => f && f.type !== 'group').length;
+            const prefilledCount = Object.keys(initialValues || {}).length;
+            const safeName = window.appUtils?.escapeHtml
+                ? window.appUtils.escapeHtml(resolvedProject.projectName || 'Project')
+                : String(resolvedProject.projectName || 'Project').replace(/[&<>"']/g, '');
+            const summaryParts = [
+                `<strong>${totalFields}</strong> field${totalFields === 1 ? '' : 's'} loaded`,
+                prefilledCount > 0 ? `<strong>${prefilledCount}</strong> prefilled` : 'structure only'
+            ];
+            if (linkedDerived) {
+                summaryParts.push('linked in <code>derived_from</code>');
+            }
+            banner.innerHTML = `
+                <div class="mf-import-banner-content">
+                    <span>📋 ${summaryParts.join(' · ')} from <strong>${safeName}</strong></span>
+                    <div class="mf-import-banner-actions">
+                        <button type="button" class="mf-import-banner-close" id="mfDraftBannerDismissBtn" title="Dismiss">&times;</button>
+                    </div>
+                </div>
+            `;
+            banner.style.display = 'block';
+            document.getElementById('mfDraftBannerDismissBtn')?.addEventListener('click', () => {
+                banner.style.display = 'none';
+                banner.innerHTML = '';
+            });
+        }
+
+        if (projectNameInput) {
+            projectNameInput.focus();
+        }
 
         return true;
     },

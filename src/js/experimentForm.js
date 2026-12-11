@@ -1301,6 +1301,11 @@ const experimentForm = {
     async saveTemplate() {
         if (!templateManager.currentTemplate) return;
 
+        // 1-click promotion for unsaved draft templates created via "Start with all project fields"
+        if (templateManager.currentTemplate.isProjectDraftTemplate) {
+            return await this.saveDraftAsTemplate();
+        }
+
         const validation = this.validate();
         if (!validation.valid) {
             alert(validation.message || 'Please fill in all required fields.');
@@ -1455,6 +1460,179 @@ const experimentForm = {
         }
     },
 
+    /**
+     * 1-click save for an unsaved project draft template (`isProjectDraftTemplate`).
+     * Persists it as a new local template with a fresh UUID (auto-disambiguating duplicate names)
+     * and promotes the active session in-place without wiping current form inputs or `derived_from`.
+     */
+    async saveDraftAsTemplate() {
+        const draft = window.templateManager?.currentTemplate;
+        if (!draft || !draft.isProjectDraftTemplate) return null;
+
+        try {
+            const formData = this.collectFormValues() || {};
+            const metadataClone = draft.metadata ? JSON.parse(JSON.stringify(draft.metadata)) : { fields: {}, fieldOrder: [] };
+            const selectedFilenameFields = new Set(this.filenameState?.selectedFields || []);
+
+            const NON_DEFAULT_KEYS = new Set(['id_anchor', 'derived_from', 'related_to', 'notes_markdown', 'hypothesis_or_goal']);
+            const NON_DEFAULT_TYPES = new Set(['id_anchor', 'derived_from', 'related_to', 'notes']);
+
+            const applyFieldDefaults = (fieldsObj) => {
+                if (!fieldsObj || typeof fieldsObj !== 'object') return;
+                for (const [key, fieldObj] of Object.entries(fieldsObj)) {
+                    if (!fieldObj || typeof fieldObj !== 'object' || fieldObj.type === 'group') continue;
+                    const fType = String(fieldObj.type || 'text').toLowerCase();
+                    const leafKey = fieldObj.originalKey || key;
+                    fieldObj.useForFilename = selectedFilenameFields.has(key);
+
+                    if (NON_DEFAULT_KEYS.has(key) || NON_DEFAULT_KEYS.has(leafKey) || NON_DEFAULT_TYPES.has(fType)) {
+                        const emptyVal = (fType === 'tags' || fType === 'multicheckbox' || fType === 'derived_from' || fType === 'related_to') ? [] : '';
+                        fieldObj.defaultValue = emptyVal;
+                        fieldObj.value = emptyVal;
+                    } else if (Object.prototype.hasOwnProperty.call(formData, key)) {
+                        fieldObj.defaultValue = formData[key];
+                        fieldObj.value = formData[key];
+                    }
+                }
+            };
+
+            if (metadataClone.fields && typeof metadataClone.fields === 'object') {
+                applyFieldDefaults(metadataClone.fields);
+            } else {
+                applyFieldDefaults(metadataClone);
+            }
+
+            // Collect integration toggles & base path defaults
+            const integrations = {};
+            const elabToggle = document.getElementById('sendToElabFTW');
+            const omeroToggle = document.getElementById('sendToOMERO');
+            const rspaceToggle = document.getElementById('sendToRSpace');
+            const n8nToggle = document.getElementById('sendToN8n');
+            const elabCatInput = document.getElementById('elabftwProjectCategory');
+            const elabFetchNextInput = document.getElementById('elabftwFetchNextId');
+
+            if (elabToggle) integrations.elabftwEnabled = elabToggle.checked;
+            if (omeroToggle) integrations.omeroEnabled = omeroToggle.checked;
+            if (rspaceToggle) integrations.rspaceEnabled = rspaceToggle.checked;
+            if (n8nToggle) integrations.n8nEnabled = n8nToggle.checked;
+            if (elabCatInput || elabFetchNextInput) {
+                integrations.elabftw = {
+                    ...(elabCatInput ? { defaultCategory: elabCatInput.value || '' } : {}),
+                    ...(elabFetchNextInput ? { fetchNextId: elabFetchNextInput.checked } : {})
+                };
+            }
+
+            const projectDefaults = {};
+            const targetPathEl = document.getElementById('targetPath');
+            if (targetPathEl && targetPathEl.value && targetPathEl.value.trim()) {
+                projectDefaults.targetPath = targetPathEl.value.trim();
+                projectDefaults.basePath = targetPathEl.value.trim();
+            }
+
+            // Pick a unique template name for this user so we never collide or overwrite an existing template
+            const currentUser = window.userManager?.currentUser || 'Unknown';
+            const baseName = (draft.name || `${draft.sourceProject?.projectName || 'Reused Project'} Template`).trim();
+            const existingNames = new Set(
+                (window.templateManager.templates || [])
+                    .filter(t => (!t.createdBy || t.createdBy === currentUser) && (t.type || 'experiment') === 'experiment')
+                    .map(t => String(t.name || '').trim().toLowerCase())
+            );
+            let uniqueName = baseName;
+            let suffix = 2;
+            while (existingNames.has(uniqueName.toLowerCase())) {
+                uniqueName = `${baseName} (${suffix++})`;
+            }
+
+            const validCategories = ['category1', 'category2', 'category3', 'category4'];
+            const category = validCategories.includes(draft.category)
+                ? draft.category
+                : (window.templateTypeManager?.currentType || 'category1');
+
+            const newTemplatePayload = {
+                name: uniqueName,
+                type: 'experiment',
+                description: draft.description || `Reused from project "${draft.sourceProject?.projectName || 'Project'}"`,
+                category,
+                structure: draft.structure || '',
+                metadata: metadataClone,
+                derivedFromTemplateUuid: draft.sourceProject?.originalTemplateUuid || null,
+                projectDefaults,
+                integrations
+            };
+
+            const savedTpl = await window.templateManager.add(newTemplatePayload);
+            if (!savedTpl) return null;
+            savedTpl.isOwn = true;
+
+            // Sync active category tab UI without wiping the open form
+            if (window.templateTypeManager && window.templateTypeManager.currentType !== savedTpl.category) {
+                window.templateTypeManager.currentType = savedTpl.category;
+                window.templateManager.allTemplates = [];
+                if (window.settingsManager?.set) {
+                    window.settingsManager.set('templates.active_category', savedTpl.category);
+                }
+                if (typeof window.templateTypeManager.updateUI === 'function') {
+                    window.templateTypeManager.updateUI();
+                }
+                if (typeof window.templateTypeManager.updateIntegrationVisibility === 'function') {
+                    window.templateTypeManager.updateIntegrationVisibility();
+                }
+            }
+
+            // Promote active session in-place so current project inputs & derived_from stay intact
+            window.templateManager.currentTemplate = savedTpl;
+            const filtered = window.templateManager.getFilteredTemplates ? window.templateManager.getFilteredTemplates() : [];
+            const newIdx = filtered.findIndex(t =>
+                (t.id && t.id === savedTpl.id) || (t.uuid && savedTpl.uuid && t.uuid === savedTpl.uuid)
+            );
+            window.templateManager.selectedIndex = newIdx;
+
+            window.projectManager?.resetSetupHeaderToDefault?.();
+            window.templateManager.renderList();
+            window.templateManager.updateTemplateInfo();
+            if (typeof window.templateManager.updateActionButtons === 'function') {
+                window.templateManager.updateActionButtons();
+            }
+            if (typeof window.updateFooterVisibility === 'function') {
+                window.updateFooterVisibility();
+            }
+            if (window.sidebarIntegration?.updateSidebarVisibilityFromSettings) {
+                window.sidebarIntegration.updateSidebarVisibilityFromSettings();
+            }
+
+            // Update draft banner if present
+            const banner = document.getElementById('mfProjectImportBanner');
+            if (banner && banner.style.display !== 'none') {
+                const safeName = window.appUtils?.escapeHtml
+                    ? window.appUtils.escapeHtml(savedTpl.name)
+                    : String(savedTpl.name).replace(/[&<>"']/g, '');
+                banner.innerHTML = `
+                    <div class="mf-import-banner-content">
+                        <span>✅ Saved as local template <strong>${safeName}</strong> — continue creating your project or click Edit.</span>
+                        <div class="mf-import-banner-actions">
+                            <button type="button" class="mf-import-banner-close" id="mfDraftBannerDismissBtn" title="Dismiss">&times;</button>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('mfDraftBannerDismissBtn')?.addEventListener('click', () => {
+                    banner.style.display = 'none';
+                    banner.innerHTML = '';
+                });
+            }
+
+            this.showSaveMessage(`✅ Saved as local template "${savedTpl.name}"!`);
+            return savedTpl;
+        } catch (error) {
+            console.error('❌ Error saving draft as template:', error);
+            if (window.app?.showError) {
+                window.app.showError('Failed to save template: ' + error.message);
+            } else {
+                alert('Failed to save template: ' + error.message);
+            }
+            return null;
+        }
+    },
+
     // Clear template form (wrapper)
     clearTemplate() {
         if (!templateManager.currentTemplate) {
@@ -1543,6 +1721,12 @@ const experimentForm = {
 
     // Show template actions menu
     showTemplateActionsMenu() {
+        // For unsaved project draft templates, clear form inputs directly (no persisted template values to wipe)
+        if (templateManager.currentTemplate?.isProjectDraftTemplate) {
+            this.clearTemplate();
+            return;
+        }
+
         const menu = document.createElement('div');
         menu.className = 'template-actions-menu';
         menu.style.cssText = `
@@ -2180,6 +2364,8 @@ const experimentForm = {
     // Render and activate form directly from an existing loaded metadata file
     renderLoadedProject(rawMetadata, filePath, projectName) {
         console.log('📂 Rendering loaded project in experimentForm:', projectName, filePath);
+
+        window.projectManager?.resetSetupHeaderToDefault?.();
 
         // Normalize raw metadata fields into form-compatible field definitions
         const normalized = this.normalizeLoadedMetadata(rawMetadata);

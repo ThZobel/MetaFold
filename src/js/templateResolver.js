@@ -84,6 +84,9 @@
             }
 
             // Switch category tab if needed
+            if (typeof window !== 'undefined' && window.projectHistoryManager?.activeView === 'history') {
+                window.projectHistoryManager.setView('templates');
+            }
             const targetCategory = template.category || 'category1';
             if (typeof window !== 'undefined' && window.templateTypeManager && window.templateTypeManager.currentType !== targetCategory) {
                 window.templateTypeManager.currentType = targetCategory;

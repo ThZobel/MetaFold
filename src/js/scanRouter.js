@@ -106,6 +106,7 @@
                 'mfCodeScannerModal',
                 'mfQuickScanModal',
                 'mfProjectImportModal',
+                'mfReuseAllFieldsModal',
                 'mfScannedProjectActionsModal',
                 'mfScanNotFoundModal',
                 'mfTemplateQrModal'

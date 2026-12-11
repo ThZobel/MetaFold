@@ -1,5 +1,6 @@
 <!-- Start screen: shown when no template is selected -->
 <div id="templatePlaceholder" class="mf-start">
+    <div id="mfStartDefaultView" class="mf-start-default-view">
     <h3 class="mf-start-title">New project</h3>
     <p class="mf-start-sub">Select a template on the left, or start from an existing folder.</p>
 
@@ -18,7 +19,6 @@
     </div>
 
     <div id="mfStartFolderChip" class="mf-start-folder-chip" style="display: none;"></div>
-    <div id="mfStartDerivedChip" class="mf-start-folder-chip mf-start-derived-chip" style="display: none;"></div>
 
     <div class="mf-start-actions">
         <button type="button" id="startScanCodeBtn" class="mf-start-btn"
@@ -42,6 +42,9 @@
             <span>Browse projects</span>
         </button>
     </div>
+    </div>
+
+    <div id="mfStartDerivedChip" class="mf-start-folder-chip mf-start-derived-chip" style="display: none;"></div>
 </div>
 
 <div id="templateDetails" style="display: none;">

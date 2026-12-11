@@ -27,6 +27,9 @@
         // Additional dynamic buttons
         const updateProjectBtn = document.getElementById('updateProjectBtn');
         const updateAndSendBtn = document.getElementById('updateAndSendBtn');
+        const loadedProjectReuseBtn = document.getElementById('loadedProjectReuseBtn');
+        const loadedProjectExtendBtn = document.getElementById('loadedProjectExtendBtn');
+        const loadedProjectDiscoverBtn = document.getElementById('loadedProjectDiscoverBtn');
 
         if (!footerActionsContainer) {
             console.warn('⚠️ Footer actions container not found');
@@ -44,10 +47,11 @@
 
             const currentTmpl = window.templateManager?.currentTemplate;
             const isLoadedProject = currentTmpl?.isLoadedProject === true;
+            const isProjectDraft = currentTmpl?.isProjectDraftTemplate === true;
             const hasTemplate = !!currentTmpl && !isLoadedProject;
             const isExtendMode = !!(window.projectManager?.extendContext?.active);
 
-            // Show Create/Extend Project specific buttons only when a normal template is active
+            // Show Create/Extend Project specific buttons only when a normal template (or project draft template) is active
             if (createProjectBtn) {
                 createProjectBtn.style.display = hasTemplate ? 'inline-block' : 'none';
                 if (hasTemplate) {
@@ -63,11 +67,25 @@
             }
             if (editTemplateBtn) editTemplateBtn.style.display = hasTemplate ? 'inline-block' : 'none';
             if (clearTemplateBtn) clearTemplateBtn.style.display = hasTemplate ? 'inline-block' : 'none';
-            if (saveTemplateBtn) saveTemplateBtn.style.display = hasTemplate ? 'inline-block' : 'none';
+            if (saveTemplateBtn) {
+                saveTemplateBtn.style.display = hasTemplate ? 'inline-block' : 'none';
+                if (hasTemplate) {
+                    if (isProjectDraft) {
+                        saveTemplateBtn.innerHTML = '💾 Save as Template';
+                        saveTemplateBtn.title = 'Save these fields as a new local template (1-click)';
+                    } else {
+                        saveTemplateBtn.innerHTML = '💾 Save Template & Paths';
+                        saveTemplateBtn.title = 'Save current metadata values and project paths with this template';
+                    }
+                }
+            }
 
-            // Show Send & Update button when an existing project is loaded (single button: sends if selected, otherwise updates)
+            // Show Send & Update + loaded project actions (Reuse, Extend, Discover) when an existing project is loaded
             if (updateProjectBtn) updateProjectBtn.style.display = 'none';
             if (updateAndSendBtn) updateAndSendBtn.style.display = isLoadedProject ? 'inline-block' : 'none';
+            if (loadedProjectReuseBtn) loadedProjectReuseBtn.style.display = isLoadedProject ? 'inline-flex' : 'none';
+            if (loadedProjectExtendBtn) loadedProjectExtendBtn.style.display = isLoadedProject ? 'inline-flex' : 'none';
+            if (loadedProjectDiscoverBtn) loadedProjectDiscoverBtn.style.display = isLoadedProject ? 'inline-flex' : 'none';
 
             // Hide standalone Send to Integrations button
             if (sendToIntegrationsBtn) sendToIntegrationsBtn.style.display = 'none';
@@ -85,6 +103,9 @@
             if (saveTemplateBtn) saveTemplateBtn.style.display = 'none';
             if (updateProjectBtn) updateProjectBtn.style.display = 'none';
             if (updateAndSendBtn) updateAndSendBtn.style.display = 'none';
+            if (loadedProjectReuseBtn) loadedProjectReuseBtn.style.display = 'none';
+            if (loadedProjectExtendBtn) loadedProjectExtendBtn.style.display = 'none';
+            if (loadedProjectDiscoverBtn) loadedProjectDiscoverBtn.style.display = 'none';
         }
     }
 

@@ -43,6 +43,9 @@
             if (project?.metadataFile && typeof project.metadataFile === 'string') {
                 names.push(project.metadataFile);
             }
+            if (project?.metadataFilename && typeof project.metadataFilename === 'string') {
+                names.push(project.metadataFilename);
+            }
             const projName = project?.name || project?.metadata?.projectName;
             if (projName && typeof projName === 'string') {
                 names.push(`${projName}-metadata.json`);
@@ -204,6 +207,63 @@
         },
 
         /**
+         * Resolve an existing project entry from `user_index.json` (works with or without UUID).
+         * Prefers live `<ProjectName>-metadata.json` from disk when reachable, falling back cleanly
+         * to the cached `user_index.json` snapshot when offline.
+         * @param {Object} project
+         * @param {Object} [options={}]
+         * @param {boolean} [options.refreshFromDisk=true]
+         * @returns {Promise<Object>}
+         */
+        async resolveFromIndexProject(project, options = {}) {
+            if (!project || typeof project !== 'object') {
+                return { found: false, reason: 'invalid_project', message: 'Invalid project entry.' };
+            }
+
+            const helper = this._getUuidHelper();
+            const uuid = this._extractProjectUuid(project, helper);
+            const refreshFromDisk = options.refreshFromDisk !== false;
+
+            let diskResult = null;
+            if (refreshFromDisk && project.path) {
+                diskResult = await this._tryReadFreshMetadataFromDisk(project, uuid, helper);
+            }
+
+            if (diskResult) {
+                const diskUuid = this._extractProjectUuid(diskResult.metadata, helper) || uuid;
+                return {
+                    found: true,
+                    uuid: diskUuid || null,
+                    project,
+                    projectName: diskResult.metadata.projectName || project.name || 'Unnamed Project',
+                    projectDir: project.path || null,
+                    metadata: diskResult.metadata,
+                    metadataFilePath: diskResult.filePath,
+                    metadataFileName: diskResult.fileName,
+                    source: 'disk',
+                    offlineFallback: false
+                };
+            }
+
+            const fallbackMeta = project.metadata && typeof project.metadata === 'object'
+                ? project.metadata
+                : project;
+
+            return {
+                found: true,
+                uuid: uuid || null,
+                project,
+                projectName: project.name || fallbackMeta.projectName || 'Unnamed Project',
+                projectDir: project.path || null,
+                metadata: fallbackMeta,
+                metadataFilePath: null,
+                metadataFileName: project.metadataFilename || project.metadataFile || null,
+                source: 'user_index',
+                offlineFallback: Boolean(refreshFromDisk && project.path)
+            };
+        },
+
+        /**
          * Inspect a folder chosen or dropped by the user.
          * - Contains a MetaFold metadata file -> `{ kind: 'project', resolved }`
          * - Ordinary folder                   -> `{ kind: 'folder', folderPath, folderName }`
@@ -321,6 +381,7 @@
                 window.metadataLoader.loadedMetadata = metadata;
                 window.metadataLoader.loadedFilePath = filePath || 'Unknown location';
                 window.metadataLoader.loadedFileName = fileName || 'metadata.json';
+                window.metadataLoader.loadedResolvedProject = resolved;
             }
 
             if (typeof window.switchMainTab === 'function') {
@@ -372,6 +433,10 @@
                     projectName: resolved.projectName,
                     existingMetadata: resolved.metadata
                 });
+            }
+
+            if (window.projectHistoryManager?.activeView === 'history') {
+                window.projectHistoryManager.setView('templates');
             }
 
             window.app?.showSuccess?.(`Extend Project active for "${resolved.projectName}". Select a template on the left.`);
@@ -529,6 +594,95 @@
             }
 
             return false;
+        },
+
+        /**
+         * Retrieve or reconstruct the resolved project context for the currently loaded project
+         * in the Create Project tab (works for projects loaded from History, Scan, Drop, or Browse).
+         * @returns {Object|null}
+         */
+        getActiveLoadedProjectResolved() {
+            if (typeof window === 'undefined') return null;
+            const currentTpl = window.templateManager?.currentTemplate;
+            if (!currentTpl || !currentTpl.isLoadedProject) return null;
+
+            const loader = window.metadataLoader;
+            const cached = loader?.loadedResolvedProject;
+            const currentFilePath = currentTpl.filePath || loader?.loadedFilePath || null;
+
+            if (cached && cached.found) {
+                if (!currentFilePath || !cached.metadataFilePath || cached.metadataFilePath === currentFilePath) {
+                    return cached;
+                }
+            }
+
+            const metadata = loader?.loadedMetadata || null;
+            if (!metadata || typeof metadata !== 'object') return null;
+
+            const helper = this._getUuidHelper();
+            const uuid = this._extractProjectUuid(metadata, helper);
+            const cleanFilePath = (currentFilePath && currentFilePath !== 'Unknown location') ? currentFilePath : null;
+            const projectDir = cleanFilePath ? cleanFilePath.replace(/[\\/][^\\/]+$/, '') : null;
+            const fileName = loader?.loadedFileName || (cleanFilePath ? cleanFilePath.split(/[\\/]/).pop() : null);
+            const projectName = currentTpl.name || metadata.projectName || 'Loaded Project';
+
+            return {
+                found: true,
+                uuid: uuid || null,
+                project: null,
+                projectName,
+                projectDir,
+                metadata,
+                metadataFilePath: cleanFilePath,
+                metadataFileName: fileName,
+                source: cleanFilePath ? 'disk' : 'user_index',
+                offlineFallback: false
+            };
+        },
+
+        /**
+         * Start Reuse / Derived Project mode from the currently loaded project in the footer bar.
+         * @returns {boolean}
+         */
+        reuseLoadedProject() {
+            const resolved = this.getActiveLoadedProjectResolved();
+            if (!resolved) {
+                window.app?.showError?.('No loaded project available to reuse.');
+                return false;
+            }
+            const tplRef = this.extractTemplateRef(resolved);
+            const tplName = tplRef?.name || resolved.metadata?.template?.name || resolved.metadata?.templateInfo?.name || null;
+            if (typeof window.switchMainTab === 'function') {
+                window.switchMainTab('create');
+            }
+            window.projectManager?.setDerivedSourceContext?.(resolved, tplRef, tplName);
+            return true;
+        },
+
+        /**
+         * Start Extend Project mode from the currently loaded project in the footer bar.
+         * @returns {Promise<boolean>}
+         */
+        async extendLoadedProject() {
+            const resolved = this.getActiveLoadedProjectResolved();
+            if (!resolved) {
+                window.app?.showError?.('No loaded project available to extend.');
+                return false;
+            }
+            return await this.startExtendForResolvedProject(resolved);
+        },
+
+        /**
+         * Reveal the currently loaded project in the Discover tab.
+         * @returns {Promise<boolean>}
+         */
+        async revealLoadedProjectInDiscover() {
+            const resolved = this.getActiveLoadedProjectResolved();
+            if (!resolved) {
+                window.app?.showError?.('No loaded project available to open in Discover.');
+                return false;
+            }
+            return await this.revealInDiscover(resolved);
         }
     };
 

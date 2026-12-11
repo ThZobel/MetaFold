@@ -114,14 +114,33 @@ const metadataEditor = {
         targetEl.dataset.dragAutoScrollAttached = 'true';
 
         targetEl.addEventListener('dragover', (e) => {
-            if (!this.dragState.isDragging) return;
+            const isLibDrag = Boolean(window.templateFieldLibrary?.isDraggingLibraryItem?.());
+            if (!this.dragState.isDragging && !isLibDrag) return;
+            if (isLibDrag && e.target?.closest?.('#mfFieldLibraryPane')) return;
             e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
+            if (e.dataTransfer) e.dataTransfer.dropEffect = isLibDrag ? 'copy' : 'move';
             this.handleAutoScroll(e.clientY);
             this.updateDropIndicatorPosition(e.clientY);
         });
 
         targetEl.addEventListener('drop', (e) => {
+            const isLibDrag = Boolean(window.templateFieldLibrary?.isDraggingLibraryItem?.());
+            if (isLibDrag) {
+                if (e.target?.closest?.('#mfFieldLibraryPane')) {
+                    window.templateFieldLibrary.endDrag();
+                    return;
+                }
+                e.preventDefault();
+                const ind = this.dragState.dropIndicator;
+                const insertBeforeEl = (ind && ind.parentNode === container) ? ind.nextElementSibling : null;
+                this.stopAutoScroll();
+                if (ind) {
+                    ind.style.display = 'none';
+                    if (ind.parentNode) ind.remove();
+                }
+                window.templateFieldLibrary.completeLibraryDrop(insertBeforeEl);
+                return;
+            }
             if (!this.dragState.isDragging) return;
             e.preventDefault();
             this.completeDrop();
@@ -780,6 +799,13 @@ const metadataEditor = {
                         fieldData.type = 'notes';
                     }
 
+                    if (field.dataset.ontologyTerm) {
+                        try { fieldData.term = JSON.parse(field.dataset.ontologyTerm); } catch (_) {}
+                    }
+                    if (field.dataset.ontologyValueTerm) {
+                        try { fieldData.valueTerm = JSON.parse(field.dataset.ontologyValueTerm); } catch (_) {}
+                    }
+
                     metadata[name] = fieldData;
                     fieldOrder.push(name);
 
@@ -804,6 +830,9 @@ const metadataEditor = {
         const previewEl = document.getElementById('jsonPreview');
         if (previewEl) {
             previewEl.textContent = JSON.stringify(enhancedMetadata, null, 2);
+        }
+        if (window.templateFieldLibrary && window.templateFieldLibrary.isOpen) {
+            window.templateFieldLibrary.refreshAddedStates();
         }
         console.log('📊 JSON Preview updated:', enhancedMetadata);
     },
@@ -1238,6 +1267,13 @@ const metadataEditor = {
                     }
                 }
 
+                if (fieldData.term && typeof fieldData.term === 'object') {
+                    lastField.dataset.ontologyTerm = JSON.stringify(fieldData.term);
+                }
+                if (fieldData.valueTerm && typeof fieldData.valueTerm === 'object') {
+                    lastField.dataset.ontologyValueTerm = JSON.stringify(fieldData.valueTerm);
+                }
+
                 console.log(`📝 Loaded normal field: ${key}`);
             }
         });
@@ -1246,6 +1282,92 @@ const metadataEditor = {
         this.updateJsonPreview();
 
         console.log(`✅ Loaded ${fieldOrder.length} fields including groups`);
+    },
+
+    /**
+     * Insert a single pure field or group definition into #metadataFields (at a specific DOM slot or appended).
+     * Used by the Template Field Library for 1-click (+) and Drag & Drop imports without copying stored values.
+     */
+    insertFieldDefinition(key, fieldData, insertBeforeElement = null, options = {}) {
+        const container = document.getElementById('metadataFields');
+        if (!container || !fieldData) return null;
+
+        const fieldType = String(fieldData.type || 'text').toLowerCase();
+        this.addField(fieldType);
+
+        const fieldEl = container.querySelector('.metadata-field:last-child');
+        if (!fieldEl) return null;
+
+        // Reposition to requested drop slot if provided
+        if (insertBeforeElement && insertBeforeElement.parentNode === container && insertBeforeElement !== fieldEl) {
+            container.insertBefore(fieldEl, insertBeforeElement);
+        }
+
+        const labelInput = fieldEl.querySelector('.field-label-input');
+        const descInput = fieldEl.querySelector('.field-description-input');
+        const typeSelect = fieldEl.querySelector('.field-type-selector');
+
+        if (fieldType === 'group') {
+            if (labelInput) labelInput.value = fieldData.label || String(key || '').replace(/^group_/i, '').replace(/_group$/i, '');
+            if (typeSelect) typeSelect.value = 'group';
+            if (descInput && fieldData.description) descInput.value = fieldData.description;
+            if (typeSelect) this.updateFieldType(typeSelect);
+        } else {
+            const nameInput = fieldEl.querySelector('.field-name-input');
+            const requiredCheckbox = fieldEl.querySelector('.required-checkbox');
+            const cleanKey = key || fieldData.key || '';
+            const cleanLabel = fieldData.label || cleanKey;
+
+            if (nameInput) {
+                nameInput.value = cleanKey;
+                nameInput.dataset.preservedKey = cleanKey;
+                nameInput.dataset.originalLabel = cleanLabel;
+                if (cleanKey === 'derived_from' || fieldType === 'derived_from' || cleanKey === 'related_to' || fieldType === 'related_to') {
+                    nameInput.dataset.lockedKey = 'true';
+                }
+            }
+            if (labelInput) labelInput.value = cleanLabel;
+            if (typeSelect) typeSelect.value = (fieldType === 'markdown' ? 'notes' : (fieldType === 'select' ? 'dropdown' : fieldType));
+            if (requiredCheckbox) requiredCheckbox.checked = Boolean(fieldData.required);
+            if (descInput && fieldData.description) descInput.value = fieldData.description;
+
+            if (typeSelect) this.updateFieldType(typeSelect);
+
+            if ((fieldType === 'dropdown' || fieldType === 'select') && Array.isArray(fieldData.options)) {
+                const optionsInput = fieldEl.querySelector('.dropdown-options-input');
+                if (optionsInput) optionsInput.value = fieldData.options.join(', ');
+            } else if (fieldType === 'multicheckbox' && Array.isArray(fieldData.options)) {
+                const optionsInput = fieldEl.querySelector('.multicheckbox-options-input');
+                if (optionsInput) {
+                    optionsInput.value = fieldData.options.join(', ');
+                    this.updateMultiCheckboxPreview(optionsInput);
+                }
+            } else if (fieldType === 'number') {
+                const minInput = fieldEl.querySelector('.number-min-input');
+                const maxInput = fieldEl.querySelector('.number-max-input');
+                const unitInput = fieldEl.querySelector('.number-unit-input');
+                if (minInput && fieldData.min !== undefined) minInput.value = fieldData.min;
+                if (maxInput && fieldData.max !== undefined) maxInput.value = fieldData.max;
+                if (unitInput && fieldData.unit !== undefined) unitInput.value = fieldData.unit;
+            }
+
+            if (fieldData.term && typeof fieldData.term === 'object') {
+                fieldEl.dataset.ontologyTerm = JSON.stringify(fieldData.term);
+            }
+            if (fieldData.valueTerm && typeof fieldData.valueTerm === 'object') {
+                fieldEl.dataset.ontologyValueTerm = JSON.stringify(fieldData.valueTerm);
+            }
+        }
+
+        fieldEl.classList.add('mf-field-just-added');
+        setTimeout(() => fieldEl.classList.remove('mf-field-just-added'), 1400);
+
+        if (!options.skipPreviewUpdate) {
+            this.updateFieldPositions();
+            this.updateJsonPreview();
+        }
+
+        return fieldEl;
     },
 
     // Add group header (unchanged)

@@ -59,6 +59,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.startScreen.init();
         }
 
+        if (window.projectHistoryManager && typeof window.projectHistoryManager.init === 'function') {
+            window.projectHistoryManager.init();
+        }
+
         console.log('✅ All components initialized');
     } catch (error) {
         console.error('❌ Error initializing components:', error);

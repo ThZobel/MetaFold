@@ -65,6 +65,7 @@ const templateModal = {
         this.setCategory(window.templateTypeManager?.currentType || 'category1');
         
         document.getElementById('templateModal').style.display = 'block';
+        window.templateFieldLibrary?.onModalOpen?.(null);
         
         // Explicitly activate metadata tab
         this.switchTab('metadata');
@@ -84,7 +85,8 @@ const templateModal = {
     // Open modal for editing
     async openForEdit(index, template) {
         this.editingIndex = index;
-        document.getElementById('modalTitle').textContent = 'Edit Template';
+        this._editingProjectDraft = Boolean(index < 0 && template?.isProjectDraftTemplate);
+        document.getElementById('modalTitle').textContent = this._editingProjectDraft ? 'Edit Draft Template' : 'Edit Template';
         
         // NEW: Inject category field dynamically if not present
         this.injectCategoryField();
@@ -97,12 +99,17 @@ const templateModal = {
         this.setCategory(template.category || 'category1');
         
         document.getElementById('templateModal').style.display = 'block';
+        window.templateFieldLibrary?.onModalOpen?.(index >= 0 ? template : null);
         
         // Explicitly activate metadata tab
         this.switchTab('metadata');
         
-        // NEW: Inject "Save as New" button
-        this.injectSaveAsNewButton();
+        // NEW: Inject "Save as New" button only for already-saved templates
+        if (index >= 0) {
+            this.injectSaveAsNewButton();
+        } else {
+            this.removeSaveAsNewButton?.();
+        }
         
         // FIXED: Ensure proper focus after modal opens
         setTimeout(() => {
@@ -117,8 +124,10 @@ const templateModal = {
     // Close modal
     close() {
         document.getElementById('templateModal').style.display = 'none';
+        window.templateFieldLibrary?.onModalClose?.();
         this.clearForm();
         this.editingIndex = -1;
+        this._editingProjectDraft = false;
         
         // FIXED: Restore focus to main content after modal closes
         setTimeout(() => {
@@ -382,6 +391,7 @@ const templateModal = {
                            document.querySelector('#experimentTab .tab[data-tab="community"]');
             if (tabBtn) tabBtn.classList.add('active');
         }
+        window.templateFieldLibrary?.onModalTabSwitch?.(tabName);
     },
 
     // Update the dynamic folder fields helper chips in the Folder Structure tab
@@ -715,6 +725,9 @@ const templateModal = {
         } else if (window.templateManager && window.templateManager.currentTemplate) {
             existingIntegrations = window.templateManager.currentTemplate.integrations;
             existingProjectDefaults = window.templateManager.currentTemplate.projectDefaults;
+            if (window.templateManager.currentTemplate.isProjectDraftTemplate) {
+                existingMetadataFields = window.templateManager.currentTemplate.metadata?.fields || null;
+            }
         }
         
         const template = {
@@ -790,12 +803,18 @@ const templateModal = {
             } else {
                 // Add new template
                 if (window.templateManager && window.templateManager.add) {
-                    await window.templateManager.add(template);
+                    const wasDraft = Boolean(this._editingProjectDraft);
+                    const savedTpl = await window.templateManager.add(template);
                     console.log('✅ Template added successfully!');
                     
                     // FIXED: Reload templates to refresh UI after adding
                     console.log('🔄 Refreshing template list after adding...');
                     await window.templateManager.refresh();
+
+                    // If saving an edited project draft, select the newly saved template cleanly
+                    if (wasDraft && savedTpl && window.templateResolver?.selectTemplateObject) {
+                        window.templateResolver.selectTemplateObject(savedTpl);
+                    }
                     
                     // FIXED: Show success message without alert
                     this.showSuccess(`Template "${name}" has been created!`);

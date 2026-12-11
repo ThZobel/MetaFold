@@ -417,6 +417,7 @@
     const projectFieldImporter = {
         _lastUndoSnapshot: null,
         _escHandler: null,
+        _reuseEscHandler: null,
 
         extractSourceFields,
         extractTemplateFields,
@@ -481,7 +482,7 @@
             };
         },
 
-        _writeFieldValueToDom(fieldKey, fieldType, value) {
+        _writeFieldValueToDom(fieldKey, fieldType, value, options = {}) {
             if (typeof document === 'undefined') return false;
             const ef = window.experimentForm;
             const safeId = 'field_' + (ef?.createSafeId ? ef.createSafeId(fieldKey) : createSafeId(fieldKey));
@@ -534,13 +535,15 @@
                 el.dispatchEvent(new Event('change', { bubbles: true }));
             }
 
-            // Highlight table row briefly
-            const row = el.closest('tr');
-            if (row) {
-                row.classList.remove('mf-field-imported');
-                void row.offsetWidth; // trigger reflow for repeat animations
-                row.classList.add('mf-field-imported');
-                setTimeout(() => row.classList.remove('mf-field-imported'), 3600);
+            // Highlight table row briefly (enabled by default for selective imports)
+            if (options.highlight !== false) {
+                const row = el.closest('tr');
+                if (row) {
+                    row.classList.remove('mf-field-imported');
+                    void row.offsetWidth; // trigger reflow for repeat animations
+                    row.classList.add('mf-field-imported');
+                    setTimeout(() => row.classList.remove('mf-field-imported'), 3600);
+                }
             }
 
             return true;
@@ -1036,6 +1039,547 @@
 
             updateApplyButton();
             applyBtn?.focus();
+        },
+
+        // =================== REUSE ALL PROJECT FIELDS AS DRAFT TEMPLATE ===================
+
+        /**
+         * Build an unsaved draft template containing metadata fields and groups from a source project.
+         * Cleans out reserved envelope/system keys and resets project-unique values (id_anchor, notes, old lineage).
+         *
+         * @param {Object} resolvedProject
+         * @param {Object} [options={}]
+         * @param {Set<string>|null} [options.includedFieldKeys=null] - Keys to include in the draft template (null = include all fields; checked empty fields remain empty)
+         * @param {Set<string>|null} [options.selectedFieldKeys=null] - Keys whose values should be prefilled (null = all transferable values of included fields)
+         * @param {boolean} [options.linkDerivedFrom=false] - Whether to include & link `derived_from` to the source project
+         * @param {string|null} [options.templateName=null] - Original template name if known
+         * @param {Object|null} [options.tplRef=null] - Original template ref `{ uuid, id, name, category }`
+         * @returns {{ template: Object, initialValues: Object, derivedFromFieldKey: string|null, derivedFromLinkTarget: Object|null, fieldEntries: Array<Object> }}
+         */
+        buildDraftTemplateFromProject(resolvedProject, options = {}) {
+            const rawMetadata = resolvedProject?.metadata && typeof resolvedProject.metadata === 'object'
+                ? resolvedProject.metadata
+                : {};
+            const includedFieldKeys = options.includedFieldKeys instanceof Set ? options.includedFieldKeys : null;
+            const selectedFieldKeys = options.selectedFieldKeys instanceof Set ? options.selectedFieldKeys : null;
+            const linkDerivedFrom = Boolean(options.linkDerivedFrom);
+
+            const ENVELOPE_IGNORE = new Set([
+                'schemaVersion', 'schemaType', 'template', 'templateInfo',
+                'projectName', 'name', 'projectId', 'metafold_project_id', 'id',
+                'integrations', 'metafold_integration', 'provenance',
+                'created_at', 'updated_at', 'createdAt', 'updatedAt',
+                'previous_names', 'notes_log', 'changelog', 'elabftw',
+                'extra_fields', 'metadata', 'fields', 'community', '_metafold',
+                'Detailed Metadata', 'Detailed metadata format'
+            ]);
+
+            const UNIQUE_VALUE_KEYS = new Set([
+                'id_anchor', 'derived_from', 'related_to', 'notes_markdown', 'hypothesis_or_goal'
+            ]);
+            const UNIQUE_VALUE_TYPES = new Set([
+                'id_anchor', 'derived_from', 'related_to', 'notes'
+            ]);
+
+            const shouldIgnoreEnvelopeKey = (k) => {
+                if (!k || typeof k !== 'string') return true;
+                if (ENVELOPE_IGNORE.has(k)) return true;
+                if (k.startsWith('System.') || k.startsWith('_')) return true;
+                // Keep schema-level fields like id_anchor / derived_from / related_to / notes_markdown
+                if (UNIQUE_VALUE_KEYS.has(k)) return false;
+                const schema = getSchemaHelper();
+                if (schema && typeof schema.isReservedProjectKey === 'function') {
+                    return schema.isReservedProjectKey(k);
+                }
+                return false;
+            };
+
+            const sourceObj = {};
+            if (rawMetadata.extra_fields && typeof rawMetadata.extra_fields === 'object' && !Array.isArray(rawMetadata.extra_fields)) {
+                Object.assign(sourceObj, rawMetadata.extra_fields);
+            }
+            if (rawMetadata.metadata && typeof rawMetadata.metadata === 'object' && !Array.isArray(rawMetadata.metadata)) {
+                Object.assign(sourceObj, rawMetadata.metadata);
+            }
+            if (rawMetadata.fields && typeof rawMetadata.fields === 'object' && !Array.isArray(rawMetadata.fields)) {
+                Object.assign(sourceObj, rawMetadata.fields);
+            }
+            for (const [k, v] of Object.entries(rawMetadata)) {
+                if (!shouldIgnoreEnvelopeKey(k)) {
+                    sourceObj[k] = v;
+                }
+            }
+
+            const fields = {};
+            const fieldOrder = [];
+            const initialValues = {};
+            const fieldEntries = [];
+            let derivedFromFieldKey = null;
+
+            const emptyValueForType = (type) => {
+                if (type === 'checkbox') return false;
+                if (type === 'rating') return 0;
+                if (type === 'tags' || type === 'multicheckbox' || type === 'derived_from' || type === 'related_to') return [];
+                return '';
+            };
+
+            const usedFieldKeys = new Set();
+
+            const walk = (obj, parentGroup = null) => {
+                if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+
+                for (const [key, rawVal] of Object.entries(obj)) {
+                    if (shouldIgnoreEnvelopeKey(key)) continue;
+
+                    let leafKey = key;
+                    if (parentGroup) {
+                        const prefix = `${parentGroup}.`;
+                        while (leafKey.startsWith(prefix)) {
+                            leafKey = leafKey.slice(prefix.length);
+                        }
+                    }
+
+                    // Nested group object (plain object without value/type)
+                    if (rawVal && typeof rawVal === 'object' && !Array.isArray(rawVal) && rawVal.value === undefined && rawVal.type === undefined) {
+                        let groupKey = `${key}_group`;
+                        let suffix = 2;
+                        while (usedFieldKeys.has(groupKey) || Object.prototype.hasOwnProperty.call(fields, groupKey)) {
+                            groupKey = `${key}_${suffix++}_group`;
+                        }
+                        usedFieldKeys.add(groupKey);
+                        const orderBefore = fieldOrder.length;
+                        fields[groupKey] = {
+                            type: 'group',
+                            label: key
+                        };
+                        fieldOrder.push(groupKey);
+                        walk(rawVal, key);
+                        // Prune group header if none of its child fields were included
+                        if (fieldOrder.length === orderBefore + 1) {
+                            fieldOrder.pop();
+                            delete fields[groupKey];
+                        }
+                        continue;
+                    }
+
+                    let type = 'text';
+                    let label = leafKey.replace(/_/g, ' ');
+                    let val = rawVal;
+                    let unit = '';
+                    let optionsList = null;
+                    let description = '';
+                    let required = false;
+                    let min;
+                    let max;
+                    let term;
+                    let valueTerm;
+                    let displayInNotes;
+
+                    if (rawVal && typeof rawVal === 'object' && !Array.isArray(rawVal) && (rawVal.value !== undefined || rawVal.type !== undefined)) {
+                        val = rawVal.value !== undefined ? rawVal.value : '';
+                        type = rawVal.type ? String(rawVal.type).toLowerCase() : 'text';
+                        if (type === 'group') continue;
+                        label = rawVal.label || label;
+                        unit = rawVal.unit || '';
+                        optionsList = Array.isArray(rawVal.options) ? [...rawVal.options] : null;
+                        description = rawVal.description || '';
+                        required = Boolean(rawVal.required);
+                        min = rawVal.min;
+                        max = rawVal.max;
+                        term = rawVal.term;
+                        valueTerm = rawVal.valueTerm;
+                        displayInNotes = rawVal.displayInNotes;
+                    } else if (leafKey === 'derived_from') {
+                        type = 'derived_from';
+                    } else if (leafKey === 'id_anchor') {
+                        type = 'id_anchor';
+                    } else if (leafKey === 'related_to') {
+                        type = 'related_to';
+                    } else if (leafKey === 'notes_markdown') {
+                        type = 'notes';
+                    } else if (Array.isArray(rawVal)) {
+                        type = 'tags';
+                    } else if (typeof rawVal === 'number') {
+                        type = 'number';
+                    } else if (typeof rawVal === 'boolean') {
+                        type = 'checkbox';
+                    } else if (typeof rawVal === 'string') {
+                        if (rawVal.length > 120 || rawVal.includes('\n')) {
+                            type = 'textarea';
+                        }
+                    }
+
+                    // Prefer clean leafKey when unique so saved templates match metadataEditor conventions
+                    let fieldKey = leafKey;
+                    if (usedFieldKeys.has(fieldKey)) {
+                        fieldKey = parentGroup ? `${parentGroup}.${leafKey}` : leafKey;
+                    }
+                    if (usedFieldKeys.has(fieldKey)) {
+                        let suffix = 2;
+                        while (usedFieldKeys.has(`${fieldKey}_${suffix}`)) {
+                            suffix++;
+                        }
+                        fieldKey = `${fieldKey}_${suffix}`;
+                    }
+                    usedFieldKeys.add(fieldKey);
+
+                    const isIncluded = includedFieldKeys ? includedFieldKeys.has(fieldKey) : true;
+                    const isProjectUnique = UNIQUE_VALUE_KEYS.has(leafKey) || UNIQUE_VALUE_TYPES.has(type);
+                    const hasSourceValue = !isProjectUnique && !isEmptyValue(val);
+                    const displayLabel = label ? (label.charAt(0).toUpperCase() + label.slice(1)) : leafKey;
+
+                    fieldEntries.push({
+                        fieldKey,
+                        leafKey,
+                        label: displayLabel,
+                        type,
+                        groupName: parentGroup,
+                        sourceValue: isProjectUnique ? '' : val,
+                        hasSourceValue,
+                        isProjectUnique,
+                        selected: hasSourceValue
+                    });
+
+                    if (!isIncluded) {
+                        continue;
+                    }
+
+                    if ((type === 'derived_from' || leafKey === 'derived_from') && !derivedFromFieldKey) {
+                        derivedFromFieldKey = fieldKey;
+                    }
+
+                    const shouldPrefill = hasSourceValue && (selectedFieldKeys ? selectedFieldKeys.has(fieldKey) : true);
+                    const finalVal = shouldPrefill ? val : emptyValueForType(type);
+
+                    const fieldDef = {
+                        type,
+                        label: displayLabel,
+                        value: finalVal,
+                        defaultValue: finalVal,
+                        required
+                    };
+                    if (unit) fieldDef.unit = unit;
+                    if (optionsList) fieldDef.options = optionsList;
+                    if (description) fieldDef.description = description;
+                    if (parentGroup) fieldDef.originalKey = leafKey;
+                    if (min !== undefined) fieldDef.min = min;
+                    if (max !== undefined) fieldDef.max = max;
+                    if (term) fieldDef.term = term;
+                    if (valueTerm) fieldDef.valueTerm = valueTerm;
+                    if (displayInNotes !== undefined) fieldDef.displayInNotes = displayInNotes;
+
+                    fields[fieldKey] = fieldDef;
+                    fieldOrder.push(fieldKey);
+
+                    if (shouldPrefill) {
+                        initialValues[fieldKey] = val;
+                    }
+                }
+            };
+
+            walk(sourceObj);
+
+            const linkTargetId = resolvedProject?.uuid || resolvedProject?.projectName || null;
+            let derivedFromLinkTarget = null;
+            if (linkDerivedFrom && linkTargetId) {
+                if (!derivedFromFieldKey) {
+                    derivedFromFieldKey = 'derived_from';
+                    fields.derived_from = {
+                        type: 'derived_from',
+                        label: 'Derived From (IDs)',
+                        description: 'Link this experiment to previous IDs (e.g. Parent Sample, Protocol).',
+                        value: '',
+                        defaultValue: '',
+                        required: false
+                    };
+                    fieldOrder.push('derived_from');
+                }
+                derivedFromLinkTarget = {
+                    fieldKey: derivedFromFieldKey,
+                    id: linkTargetId,
+                    name: resolvedProject?.projectName || linkTargetId,
+                    type: 'project'
+                };
+            }
+
+            const validCategories = ['category1', 'category2', 'category3', 'category4'];
+            const refCategory = options.tplRef?.category;
+            const activeCategory = (typeof window !== 'undefined' && window.templateTypeManager?.currentType) || 'category1';
+            const category = validCategories.includes(refCategory) ? refCategory : activeCategory;
+
+            const origTplName = (options.templateName || options.tplRef?.name || '').trim();
+            const projName = (resolvedProject?.projectName || 'Reused Project').trim();
+            const suggestedName = origTplName || `${projName} Template`;
+
+            const template = {
+                name: suggestedName,
+                type: 'experiment',
+                description: `Reused from project "${projName}"`,
+                category,
+                structure: '',
+                metadata: { fields, fieldOrder },
+                isOwn: true,
+                isLoadedProject: false,
+                isProjectDraftTemplate: true,
+                sourceProject: {
+                    projectName: projName,
+                    uuid: resolvedProject?.uuid || null,
+                    projectDir: resolvedProject?.projectDir || null,
+                    originalTemplateName: origTplName || null,
+                    originalTemplateUuid: options.tplRef?.uuid || null
+                }
+            };
+
+            return {
+                template,
+                initialValues,
+                derivedFromFieldKey,
+                derivedFromLinkTarget,
+                fieldEntries
+            };
+        },
+
+        closeReuseAllFieldsModal() {
+            if (typeof document === 'undefined') return;
+            if (this._reuseEscHandler) {
+                document.removeEventListener('keydown', this._reuseEscHandler);
+                this._reuseEscHandler = null;
+            }
+            const existing = document.getElementById('mfReuseAllFieldsModal');
+            if (existing) existing.remove();
+        },
+
+        /**
+         * Open the focused confirmation modal before opening a project as a full-field draft template.
+         * Explicitly prompts the user for `derived_from` lineage linking and lets them toggle which
+         * field values to prefill vs. keep structure-only.
+         *
+         * @param {Object} resolvedProject
+         * @param {Object} [options={}]
+         */
+        openReuseAllFieldsModal(resolvedProject, options = {}) {
+            if (typeof window === 'undefined' || typeof document === 'undefined') return;
+            if (!resolvedProject || !resolvedProject.found) {
+                window.app?.showError?.('Source project could not be resolved.');
+                return;
+            }
+
+            this.closeReuseAllFieldsModal();
+
+            const preview = this.buildDraftTemplateFromProject(resolvedProject, {
+                ...options,
+                linkDerivedFrom: false
+            });
+            const entries = preview.fieldEntries || [];
+            const hasExistingDerivedField = Boolean(preview.derivedFromFieldKey);
+            const canLinkDerived = Boolean(resolvedProject.uuid || resolvedProject.projectName);
+
+            const overlay = document.createElement('div');
+            overlay.id = 'mfReuseAllFieldsModal';
+            overlay.className = 'mf-qr-modal-overlay';
+
+            const sourceBadge = resolvedProject.source === 'disk'
+                ? '<span class="mf-import-source-badge disk">Live Disk JSON</span>'
+                : '<span class="mf-import-source-badge index">User Index Cache</span>';
+
+            const rowsHtml = entries.map((entry, idx) => {
+                const groupBadge = entry.groupName
+                    ? `<span class="mf-import-group-tag">${escHtml(entry.groupName)}</span>`
+                    : '';
+                const valHtml = entry.isProjectUnique
+                    ? '<span class="mf-import-empty-val">(reset for new project)</span>'
+                    : (entry.hasSourceValue
+                        ? `<span class="mf-import-new">${escHtml(formatValuePreview(entry.sourceValue))}</span>`
+                        : '<span class="mf-import-empty-val">(empty)</span>');
+                const statusBadge = entry.isProjectUnique
+                    ? '<span class="mf-import-badge unchanged" title="Field can be included empty (project-unique value is reset)">Reset (empty)</span>'
+                    : (entry.hasSourceValue
+                        ? '<span class="mf-import-badge new">Prefill</span>'
+                        : '<span class="mf-import-badge unchanged" title="Field can be included empty">Empty</span>');
+                const defaultChecked = entry.hasSourceValue && !entry.isProjectUnique;
+
+                return `
+                    <tr>
+                        <td style="text-align:center; width:34px;">
+                            <input type="checkbox" class="mf-reuse-cb" data-entry-idx="${idx}"
+                                ${defaultChecked ? 'checked' : ''}>
+                        </td>
+                        <td>
+                            <div class="mf-import-field-name">${escHtml(entry.label)} ${groupBadge}</div>
+                        </td>
+                        <td class="mf-import-val-cell">${valHtml}</td>
+                        <td>${statusBadge}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const tableSection = entries.length > 0
+                ? `
+                    <div class="mf-import-toolbar">
+                        <span style="font-size: 0.82rem; color: #9ca3af;">
+                            <strong>${entries.length}</strong> field${entries.length === 1 ? '' : 's'} from project
+                        </span>
+                        <div class="mf-import-select-links">
+                            <button type="button" id="mfReuseSelectAllBtn" class="mf-link-btn">All fields</button>
+                            <button type="button" id="mfReuseSelectFilledBtn" class="mf-link-btn">Filled only</button>
+                            <button type="button" id="mfReuseSelectNoneBtn" class="mf-link-btn">None</button>
+                        </div>
+                    </div>
+                    <div class="mf-import-table-wrap">
+                        <table class="mf-import-table">
+                            <thead>
+                                <tr>
+                                    <th></th>
+                                    <th>Field</th>
+                                    <th>Source Value</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>${rowsHtml}</tbody>
+                        </table>
+                    </div>
+                `
+                : `
+                    <div class="mf-import-empty-msg">
+                        No metadata fields were found in <strong>${escHtml(resolvedProject.projectName)}</strong>.
+                    </div>
+                `;
+
+            const derivedFieldNote = hasExistingDerivedField
+                ? ''
+                : ' Adds a <code>derived_from</code> field automatically when checked.';
+
+            const lineageBox = canLinkDerived
+                ? `
+                    <label class="mf-import-lineage-box">
+                        <input type="checkbox" id="mfReuseLinkDerivedFrom" checked>
+                        <div>
+                            <div class="mf-import-lineage-title">
+                                🔗 Also link <strong>${escHtml(resolvedProject.projectName)}</strong> in <code>${escHtml(preview.derivedFromFieldKey || 'derived_from')}</code>
+                            </div>
+                            <div class="mf-import-lineage-hint">
+                                Checked by default for derived projects. Uncheck if you only want to reuse the fields without linking lineage.${derivedFieldNote}
+                            </div>
+                        </div>
+                    </label>
+                `
+                : '';
+
+            overlay.innerHTML = `
+                <div class="mf-qr-modal-card mf-import-modal-card" role="dialog" aria-modal="true" aria-label="Start with all project fields">
+                    <div class="mf-qr-modal-header">
+                        <div>
+                            <h3 style="margin: 0; font-size: 1.08rem;">Start with all project fields</h3>
+                            <div class="mf-qr-modal-subtitle">
+                                ${escHtml(resolvedProject.projectName)}
+                                ${resolvedProject.uuid ? `<span style="opacity:0.75; font-family:monospace; font-size:0.76rem;">(${escHtml(resolvedProject.uuid.slice(0, 8))})</span>` : ''}
+                                ${sourceBadge}
+                            </div>
+                        </div>
+                        <button type="button" id="mfReuseCloseBtn" class="mf-qr-close-btn" title="Close (Esc)">&times;</button>
+                    </div>
+
+                    ${tableSection}
+                    ${lineageBox}
+
+                    <div class="mf-qr-modal-footer">
+                        <button type="button" id="mfReuseCancelBtn" class="btn btn-secondary btn-small">Cancel (Esc)</button>
+                        <button type="button" id="mfReuseConfirmBtn" class="btn btn-small" style="margin-left:auto;">
+                            Start Project Form (Enter)
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            document.body.appendChild(overlay);
+
+            const checkboxes = Array.from(overlay.querySelectorAll('.mf-reuse-cb'));
+            const derivedCb = document.getElementById('mfReuseLinkDerivedFrom');
+            const confirmBtn = document.getElementById('mfReuseConfirmBtn');
+
+            const updateConfirmButton = () => {
+                if (!confirmBtn) return;
+                const checkedCount = checkboxes.filter(cb => cb.checked).length;
+                const linkChecked = Boolean(derivedCb?.checked);
+                confirmBtn.disabled = (checkedCount === 0 && !linkChecked);
+                if (checkedCount > 0 && linkChecked) {
+                    confirmBtn.textContent = `Start with ${checkedCount} Field${checkedCount === 1 ? '' : 's'} + Link Lineage (Enter)`;
+                } else if (checkedCount > 0) {
+                    confirmBtn.textContent = `Start with ${checkedCount} Field${checkedCount === 1 ? '' : 's'} (Enter)`;
+                } else if (linkChecked) {
+                    confirmBtn.textContent = 'Start with derived_from Only (Enter)';
+                } else {
+                    confirmBtn.textContent = 'Select at least one field';
+                }
+            };
+
+            const confirmStart = () => {
+                const includedKeys = new Set();
+                checkboxes.forEach(cb => {
+                    if (cb.checked) {
+                        const entry = entries[Number(cb.dataset.entryIdx)];
+                        if (entry) includedKeys.add(entry.fieldKey);
+                    }
+                });
+                const linkDerived = Boolean(derivedCb?.checked);
+                if (includedKeys.size === 0 && !linkDerived) return;
+                this.closeReuseAllFieldsModal();
+                window.projectManager?.openProjectAsDraftTemplate?.(resolvedProject, {
+                    includedFieldKeys: includedKeys,
+                    linkDerivedFrom: linkDerived,
+                    templateName: options.templateName || null,
+                    tplRef: options.tplRef || null
+                });
+            };
+
+            checkboxes.forEach(cb => cb.addEventListener('change', updateConfirmButton));
+            derivedCb?.addEventListener('change', updateConfirmButton);
+
+            document.getElementById('mfReuseSelectAllBtn')?.addEventListener('click', () => {
+                checkboxes.forEach(cb => {
+                    cb.checked = true;
+                });
+                updateConfirmButton();
+            });
+            document.getElementById('mfReuseSelectFilledBtn')?.addEventListener('click', () => {
+                checkboxes.forEach(cb => {
+                    const entry = entries[Number(cb.dataset.entryIdx)];
+                    cb.checked = Boolean(entry && entry.hasSourceValue && !entry.isProjectUnique);
+                });
+                updateConfirmButton();
+            });
+            document.getElementById('mfReuseSelectNoneBtn')?.addEventListener('click', () => {
+                checkboxes.forEach(cb => {
+                    cb.checked = false;
+                });
+                updateConfirmButton();
+            });
+
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay) this.closeReuseAllFieldsModal();
+            });
+            document.getElementById('mfReuseCloseBtn')?.addEventListener('click', () => this.closeReuseAllFieldsModal());
+            document.getElementById('mfReuseCancelBtn')?.addEventListener('click', () => this.closeReuseAllFieldsModal());
+            confirmBtn?.addEventListener('click', confirmStart);
+
+            this._reuseEscHandler = (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closeReuseAllFieldsModal();
+                } else if (e.key === 'Enter') {
+                    const activeId = document.activeElement?.id;
+                    if (activeId !== 'mfReuseCancelBtn' && activeId !== 'mfReuseCloseBtn') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        confirmStart();
+                    }
+                }
+            };
+            document.addEventListener('keydown', this._reuseEscHandler);
+
+            updateConfirmButton();
+            confirmBtn?.focus();
         }
     };
 

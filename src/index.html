@@ -111,6 +111,42 @@
                             🚀 Send &amp; Update
                         </button>
 
+                        <!-- Loaded Project Secondary Actions: Reuse, Extend, Open in Discover -->
+                        <button id="loadedProjectReuseBtn" class="btn btn-secondary mf-footer-proj-action-btn"
+                            onclick="window.projectResolver && window.projectResolver.reuseLoadedProject()"
+                            style="display: none;"
+                            title="Start a new derived / reused project from this source">
+                            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="4" cy="4" r="1.8"/>
+                                <circle cx="12" cy="12" r="1.8"/>
+                                <path d="M5.8 4H9a3 3 0 0 1 3 3v3.2"/>
+                                <path d="M10.2 8.4L12 10.2l1.8-1.8"/>
+                            </svg>
+                            <span>Reuse</span>
+                        </button>
+
+                        <button id="loadedProjectExtendBtn" class="btn btn-secondary mf-footer-proj-action-btn"
+                            onclick="window.projectResolver && window.projectResolver.extendLoadedProject()"
+                            style="display: none;"
+                            title="Add fields from another template to this project folder">
+                            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M1.5 4.2A1.2 1.2 0 0 1 2.7 3h3.2l1.4 1.6h6a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H2.7a1.2 1.2 0 0 1-1.2-1.2V4.2z"/>
+                                <path d="M8 7.2v3.6M6.2 9h3.6"/>
+                            </svg>
+                            <span>Extend</span>
+                        </button>
+
+                        <button id="loadedProjectDiscoverBtn" class="btn btn-secondary mf-footer-proj-action-btn"
+                            onclick="window.projectResolver && window.projectResolver.revealLoadedProjectInDiscover()"
+                            style="display: none;"
+                            title="Open this project in Discover">
+                            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="7" cy="7" r="4.5"/>
+                                <path d="M10.5 10.5L14 14"/>
+                            </svg>
+                            <span>Discover</span>
+                        </button>
+
                         <button id="editTemplateBtn" class="btn btn-secondary" onclick="editCurrentTemplate()">✏️
                             Edit</button>
 
@@ -213,6 +249,7 @@
         <script src="js/templateManager.js"></script>
         <script src="js/templateTypeManager.js"></script>
         <script src="js/metadataEditor.js"></script>
+        <script src="js/templateFieldLibrary.js"></script>
         <script src="js/vendor/zxing.min.js"></script>
         <script src="js/codeScannerModal.js"></script>
         <script src="js/experimentForm.js"></script>
@@ -222,6 +259,7 @@
         <script src="js/projectFieldImporter.js"></script>
         <script src="js/scanRouter.js"></script>
         <script src="js/startScreen.js"></script>
+        <script src="js/projectHistoryManager.js"></script>
         <script src="js/templateQrModal.js"></script>
         <script src="js/templateRepositoriesSettings.js"></script>
         <script src="js/templateModal.js"></script>
