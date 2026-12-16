@@ -3,6 +3,7 @@ const path = require('path');
 
 const NON_TEMPLATE_JSON_FILES = new Set([
     'user_index.json',
+    'user_index_config.json',
     'users.json',
     'groups.json',
     'template_defaults.json'

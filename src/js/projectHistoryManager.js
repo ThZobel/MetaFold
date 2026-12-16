@@ -292,6 +292,8 @@
         visibleItems: [],
         searchQuery: '',
         activeProjectKey: null,
+        lastSyncStatus: null,
+        _lastAutoRetryAt: 0,
         isLoading: false,
         _initialized: false,
         _openingKey: null,
@@ -335,7 +337,88 @@
                 this.refreshIfVisible();
             });
 
+            // Automatic re-sync when the shared/network User Index becomes reachable again
+            const tryAutoReconnectSync = () => {
+                if (!this.lastSyncStatus || !this.lastSyncStatus.enabled || this.lastSyncStatus.reachable) {
+                    return;
+                }
+                const now = Date.now();
+                if (now - this._lastAutoRetryAt < 15000) return;
+                this._lastAutoRetryAt = now;
+                this.checkAndAutoResync();
+            };
+            window.addEventListener('focus', tryAutoReconnectSync);
+            window.addEventListener('online', tryAutoReconnectSync);
+
             this._syncDomViewState();
+        },
+
+        updateSyncStatus(syncStatus) {
+            this.lastSyncStatus = syncStatus || null;
+            if (typeof document === 'undefined') return;
+            const iconBtn = document.getElementById('projectHistorySyncIcon');
+            if (!iconBtn) return;
+
+            if (!syncStatus || !syncStatus.enabled) {
+                iconBtn.style.display = 'none';
+                iconBtn.classList.remove('is-offline', 'is-synced');
+                return;
+            }
+
+            if (!syncStatus.reachable) {
+                iconBtn.style.display = 'inline-flex';
+                iconBtn.classList.add('is-offline');
+                iconBtn.classList.remove('is-synced');
+                iconBtn.title = `Shared User Index unavailable — showing local index (click to retry)\n${syncStatus.customPath || syncStatus.customFolder || ''}`.trim();
+            } else {
+                iconBtn.style.display = 'inline-flex';
+                iconBtn.classList.add('is-synced');
+                iconBtn.classList.remove('is-offline');
+                iconBtn.title = `Shared User Index synced\n${syncStatus.customPath || syncStatus.customFolder || ''}`.trim();
+            }
+        },
+
+        async checkAndAutoResync() {
+            if (typeof window === 'undefined' || !window.electronAPI?.loadUserIndex) return false;
+            try {
+                const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+                const res = await window.electronAPI.loadUserIndex(userInfo);
+                if (!res || !res.success) return false;
+
+                const wasOffline = Boolean(this.lastSyncStatus && this.lastSyncStatus.enabled && !this.lastSyncStatus.reachable);
+                this.updateSyncStatus(res.syncStatus || null);
+                if (window.facetSearch?.updateUserIndexSyncIndicator) {
+                    window.facetSearch.updateUserIndexSyncIndicator(res.syncStatus || null);
+                }
+
+                if (Array.isArray(res.projects)) {
+                    this.projects = res.projects;
+                    if (this.activeView === 'history') {
+                        this.renderList();
+                    }
+                }
+
+                // If shared folder just came back online, refresh Discover table if currently viewing User Index
+                if (wasOffline && res.syncStatus?.reachable) {
+                    if (window.projectScanner) {
+                        window.projectScanner.projects = res.projects || [];
+                        const badge = document.getElementById('userIndexCountBadge');
+                        if (badge) badge.textContent = (res.projects || []).length;
+                    }
+                    const discoverTab = typeof document !== 'undefined' ? document.getElementById('discoverTabContent') : null;
+                    if (discoverTab?.classList?.contains('active') && window.facetSearch?.dataSource === 'user_index') {
+                        await window.facetSearch.loadFromProjects(res.projects || [], {
+                            dataSource: 'user_index',
+                            sourceLabel: '📚 User Index',
+                            allowEmpty: true
+                        });
+                    }
+                    return true;
+                }
+                return false;
+            } catch (_) {
+                return false;
+            }
         },
 
         _syncDomViewState() {
@@ -419,6 +502,12 @@
             if (window.electronAPI && typeof window.electronAPI.loadUserIndex === 'function') {
                 try {
                     const res = await window.electronAPI.loadUserIndex(userInfo);
+                    if (res && res.syncStatus) {
+                        this.updateSyncStatus(res.syncStatus);
+                        if (window.facetSearch?.updateUserIndexSyncIndicator) {
+                            window.facetSearch.updateUserIndexSyncIndicator(res.syncStatus);
+                        }
+                    }
                     if (res && res.success && Array.isArray(res.projects)) {
                         return res.projects;
                     }

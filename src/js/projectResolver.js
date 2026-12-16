@@ -683,6 +683,276 @@
                 return false;
             }
             return await this.revealInDiscover(resolved);
+        },
+
+        /**
+         * Extract all clickable external & local links for a resolved project
+         * (OMERO, eLabFTW, RSpace, README HTML, Project Folder).
+         * @param {Object} resolved
+         * @returns {{ omero: string, elabftw: string, rspace: string, readmePath: string, folderPath: string }}
+         */
+        extractLoadedProjectLinks(resolved) {
+            const pickUrl = (val) => {
+                if (!val) return '';
+                if (typeof val === 'string') return /^https?:\/\//i.test(val.trim()) ? val.trim() : '';
+                if (typeof val === 'object') {
+                    const candidate = val.url || val.link || val.webUrl || '';
+                    return (typeof candidate === 'string' && /^https?:\/\//i.test(candidate.trim())) ? candidate.trim() : '';
+                }
+                return '';
+            };
+
+            const meta = (resolved?.metadata && typeof resolved.metadata === 'object') ? resolved.metadata : {};
+            const proj = (resolved?.project && typeof resolved.project === 'object') ? resolved.project : {};
+            const containers = [
+                meta.metafold_integration?.external_links,
+                meta.integrations,
+                proj.integrations,
+                proj.metadata?.metafold_integration?.external_links,
+                proj.metadata?.integrations
+            ].filter(c => c && typeof c === 'object');
+
+            let omero = '';
+            let elabftw = '';
+            let rspace = '';
+
+            for (const c of containers) {
+                if (!omero) omero = pickUrl(c.omero || c.OMERO);
+                if (!elabftw) elabftw = pickUrl(c.elabftw || c.elabFTW || c.eLabFTW);
+                if (!rspace) rspace = pickUrl(c.rspace || c.RSpace);
+            }
+
+            const folderPath = String(resolved?.projectDir || proj.path || '').replace(/[\\/]+$/, '');
+            let readmePath = '';
+            if (folderPath) {
+                const sep = folderPath.includes('\\') ? '\\' : '/';
+                const readmeFile = proj.readmeFilename
+                    || (resolved?.projectName ? `${resolved.projectName}-README.html` : '');
+                if (readmeFile) {
+                    readmePath = `${folderPath}${sep}${readmeFile}`;
+                }
+            }
+
+            return { omero, elabftw, rspace, readmePath, folderPath };
+        },
+
+        _linksPopoverCleanup: null,
+
+        closeLoadedProjectLinksPopover() {
+            if (typeof document === 'undefined') return;
+            if (typeof this._linksPopoverCleanup === 'function') {
+                this._linksPopoverCleanup();
+                this._linksPopoverCleanup = null;
+            }
+            const existing = document.getElementById('mfLoadedProjectLinksPopover');
+            if (existing) existing.remove();
+            const btn = document.getElementById('loadedProjectLinksBtn');
+            if (btn) btn.setAttribute('aria-expanded', 'false');
+        },
+
+        async toggleLoadedProjectLinksPopover(triggerEl) {
+            if (typeof document === 'undefined' || typeof window === 'undefined') return;
+            const existing = document.getElementById('mfLoadedProjectLinksPopover');
+            if (existing) {
+                this.closeLoadedProjectLinksPopover();
+                return;
+            }
+
+            const resolved = this.getActiveLoadedProjectResolved();
+            if (!resolved) {
+                window.app?.showError?.('No loaded project available.');
+                return;
+            }
+
+            const links = this.extractLoadedProjectLinks(resolved);
+
+            // Check actual README.html file on disk when reachable so renamed/custom READMEs work too
+            let hasReadmeOnDisk = Boolean(resolved.project?.hasReadme && links.readmePath);
+            if (links.folderPath && window.electronAPI?.listDirectory) {
+                try {
+                    const entries = await window.electronAPI.listDirectory(links.folderPath);
+                    const files = Array.isArray(entries) ? entries.filter(e => e && e.isFile) : [];
+                    const foundReadme = files.find(f => /-README\.html$/i.test(f.name))
+                        || files.find(f => /^README\.html$/i.test(f.name));
+                    if (foundReadme) {
+                        const sep = links.folderPath.includes('\\') ? '\\' : '/';
+                        links.readmePath = `${links.folderPath}${sep}${foundReadme.name}`;
+                        hasReadmeOnDisk = true;
+                    } else {
+                        hasReadmeOnDisk = false;
+                    }
+                } catch (_) {
+                    // Offline or unreadable folder: keep index hint if available
+                }
+            }
+
+            const esc = (s) => String(s ?? '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+            const externalItems = [];
+            if (links.omero) {
+                externalItems.push({
+                    id: 'omero',
+                    label: 'OMERO',
+                    sub: links.omero,
+                    url: links.omero,
+                    icon: `<svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="1.9"/><circle cx="8" cy="2.6" r="1.25"/><circle cx="12.7" cy="5.3" r="1.25"/><circle cx="12.7" cy="10.7" r="1.25"/><circle cx="8" cy="13.4" r="1.25"/><circle cx="3.3" cy="10.7" r="1.25"/><circle cx="3.3" cy="5.3" r="1.25"/></svg>`
+                });
+            }
+            if (links.elabftw) {
+                externalItems.push({
+                    id: 'elabftw',
+                    label: 'eLabFTW',
+                    sub: links.elabftw,
+                    url: links.elabftw,
+                    icon: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h4M7 2v3.5L3 12.2A1.3 1.3 0 0 0 4.1 14h7.8a1.3 1.3 0 0 0 1.1-1.8L9 5.5V2"/><path d="M4.6 10.5h6.8"/></svg>`
+                });
+            }
+            if (links.rspace) {
+                externalItems.push({
+                    id: 'rspace',
+                    label: 'RSpace',
+                    sub: links.rspace,
+                    url: links.rspace,
+                    icon: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="2" width="10" height="12" rx="1.3"/><path d="M6 5.5h4M6 8h4M6 10.5h2.5"/></svg>`
+                });
+            }
+
+            const localItems = [];
+            if (hasReadmeOnDisk && links.readmePath) {
+                localItems.push({
+                    id: 'readme',
+                    label: 'README (HTML)',
+                    sub: links.readmePath.split(/[\\/]/).pop() || 'README.html',
+                    filePath: links.readmePath,
+                    icon: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h5.5L13 5.5V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M9.5 2v3.5H13"/><path d="M5.5 9h5M5.5 11.5h3.2"/></svg>`
+                });
+            }
+            if (links.folderPath) {
+                localItems.push({
+                    id: 'folder',
+                    label: 'Open Project Folder',
+                    sub: links.folderPath,
+                    folderPath: links.folderPath,
+                    icon: `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4.2A1.2 1.2 0 0 1 2.7 3h3.2l1.4 1.6h6a1.2 1.2 0 0 1 1.2 1.2v6a1.2 1.2 0 0 1-1.2 1.2H2.7a1.2 1.2 0 0 1-1.2-1.2V4.2z"/></svg>`
+                });
+            }
+
+            const renderExtRow = (item) => `
+                <div class="mf-project-links-row">
+                    <button type="button" class="mf-project-links-item" data-link-type="external" data-link-target="${esc(item.url)}" title="${esc(item.url)}">
+                        <span class="mf-project-links-icon">${item.icon}</span>
+                        <span class="mf-project-links-text">
+                            <span class="mf-project-links-label">${esc(item.label)}</span>
+                            <span class="mf-project-links-sub">${esc(item.sub)}</span>
+                        </span>
+                    </button>
+                    <button type="button" class="mf-project-links-copy" data-copy-value="${esc(item.url)}" title="Copy URL" aria-label="Copy ${esc(item.label)} URL">
+                        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5V3.7A1.2 1.2 0 0 0 9.3 2.5H3.7A1.2 1.2 0 0 0 2.5 3.7v5.6a1.2 1.2 0 0 0 1.2 1.2h1.8"/></svg>
+                    </button>
+                </div>
+            `;
+
+            const renderLocalRow = (item) => `
+                <div class="mf-project-links-row">
+                    <button type="button" class="mf-project-links-item" data-link-type="${item.filePath ? 'file' : 'folder'}" data-link-target="${esc(item.filePath || item.folderPath)}" title="${esc(item.filePath || item.folderPath)}">
+                        <span class="mf-project-links-icon">${item.icon}</span>
+                        <span class="mf-project-links-text">
+                            <span class="mf-project-links-label">${esc(item.label)}</span>
+                            <span class="mf-project-links-sub">${esc(item.sub)}</span>
+                        </span>
+                    </button>
+                </div>
+            `;
+
+            const popover = document.createElement('div');
+            popover.id = 'mfLoadedProjectLinksPopover';
+            popover.className = 'mf-project-links-popover';
+            popover.setAttribute('role', 'menu');
+            popover.innerHTML = `
+                <div class="mf-project-links-header">Project Links</div>
+                ${externalItems.length > 0
+                    ? externalItems.map(renderExtRow).join('')
+                    : '<div class="mf-project-links-empty">No external integration links saved yet</div>'}
+                ${localItems.length > 0 ? `<div class="mf-project-links-divider"></div>${localItems.map(renderLocalRow).join('')}` : ''}
+            `;
+
+            document.body.appendChild(popover);
+
+            const anchor = triggerEl || document.getElementById('loadedProjectLinksBtn');
+            if (anchor) {
+                anchor.setAttribute('aria-expanded', 'true');
+                const rect = anchor.getBoundingClientRect();
+                const popRect = popover.getBoundingClientRect();
+                const left = Math.max(12, Math.min(rect.left, window.innerWidth - popRect.width - 12));
+                const bottom = Math.max(12, window.innerHeight - rect.top + 8);
+                popover.style.left = `${left}px`;
+                popover.style.bottom = `${bottom}px`;
+            }
+
+            popover.addEventListener('click', async (e) => {
+                const copyBtn = e.target.closest?.('.mf-project-links-copy');
+                if (copyBtn) {
+                    e.stopPropagation();
+                    const val = copyBtn.getAttribute('data-copy-value') || '';
+                    if (val) {
+                        try {
+                            await navigator.clipboard.writeText(val);
+                            window.app?.showSuccess?.('Link copied to clipboard.');
+                        } catch (_) {}
+                    }
+                    this.closeLoadedProjectLinksPopover();
+                    return;
+                }
+
+                const itemBtn = e.target.closest?.('.mf-project-links-item');
+                if (!itemBtn) return;
+                const type = itemBtn.getAttribute('data-link-type');
+                const target = itemBtn.getAttribute('data-link-target') || '';
+                this.closeLoadedProjectLinksPopover();
+                if (!target) return;
+
+                try {
+                    if (type === 'external') {
+                        if (window.electronAPI?.openExternal) {
+                            await window.electronAPI.openExternal(target);
+                        } else {
+                            window.open(target, '_blank', 'noopener,noreferrer');
+                        }
+                    } else if (type === 'file') {
+                        if (window.electronAPI?.openFile) {
+                            await window.electronAPI.openFile(target);
+                        }
+                    } else if (type === 'folder') {
+                        if (window.electronAPI?.openFolder) {
+                            await window.electronAPI.openFolder(target);
+                        }
+                    }
+                } catch (err) {
+                    window.app?.showError?.(`Could not open link: ${err.message}`);
+                }
+            });
+
+            const onDocClick = (e) => {
+                if (popover.contains(e.target)) return;
+                if (anchor && anchor.contains(e.target)) return;
+                this.closeLoadedProjectLinksPopover();
+            };
+            const onKeyDown = (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeLoadedProjectLinksPopover();
+                }
+            };
+            setTimeout(() => {
+                document.addEventListener('mousedown', onDocClick);
+                document.addEventListener('keydown', onKeyDown);
+            }, 0);
+            this._linksPopoverCleanup = () => {
+                document.removeEventListener('mousedown', onDocClick);
+                document.removeEventListener('keydown', onKeyDown);
+            };
         }
     };
 

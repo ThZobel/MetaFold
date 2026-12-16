@@ -535,6 +535,7 @@ const facetSearch = {
             }
 
             let projects = [];
+            let syncStatus = null;
             if (window.electronAPI && typeof window.electronAPI.loadUserIndex === 'function') {
                 try {
                     const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
@@ -542,11 +543,19 @@ const facetSearch = {
                     if (res && res.success && Array.isArray(res.projects)) {
                         projects = res.projects;
                     }
+                    if (res && res.syncStatus) {
+                        syncStatus = res.syncStatus;
+                    }
                 } catch (loadErr) {
                     console.warn('⚠️ Could not load user index from backend, showing empty search table:', loadErr);
                 }
             } else if (window.projectScanner && Array.isArray(window.projectScanner.projects)) {
                 projects = window.projectScanner.projects;
+            }
+
+            this.userIndexSyncStatus = syncStatus;
+            if (syncStatus && window.projectHistoryManager?.updateSyncStatus) {
+                window.projectHistoryManager.updateSyncStatus(syncStatus);
             }
 
             if (window.projectScanner) {
@@ -1064,6 +1073,9 @@ const facetSearch = {
             }
         }
 
+        // Update shared User Index sync indicator (info pill when offline fallback; unobtrusive info icon when synced)
+        this.updateUserIndexSyncIndicator(this.userIndexSyncStatus);
+
         // Update total active filter badge in sidebar
         const activeCountBadge = document.getElementById('facetActiveCount');
         if (activeCountBadge) {
@@ -1075,6 +1087,41 @@ const facetSearch = {
             } else {
                 activeCountBadge.style.display = 'none';
             }
+        }
+    },
+
+    updateUserIndexSyncIndicator(syncStatus) {
+        if (syncStatus !== undefined) {
+            this.userIndexSyncStatus = syncStatus;
+        }
+        const el = document.getElementById('facetIndexSyncStatus');
+        if (!el) return;
+
+        const st = this.userIndexSyncStatus;
+        if (this.isTemplateHub || this.dataSource !== 'user_index' || !st || !st.enabled) {
+            el.style.display = 'none';
+            el.innerHTML = '';
+            el.className = 'mf-index-sync-indicator';
+            return;
+        }
+
+        const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const infoSvg = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6"/><circle cx="8" cy="4.9" r="0.7" fill="currentColor" stroke="none"/></svg>`;
+
+        if (!st.reachable) {
+            el.className = 'mf-index-sync-indicator is-offline';
+            el.title = `Configured shared index: ${st.customPath || st.customFolder || ''}`;
+            el.innerHTML = `
+                ${infoSvg}
+                <span>Shared User Index unavailable — using local index</span>
+                <button type="button" class="mf-index-sync-retry" onclick="facetSearch.openFromUserIndex(true)" title="Retry syncing shared User Index">Retry</button>
+            `;
+            el.style.display = 'inline-flex';
+        } else {
+            el.className = 'mf-index-sync-indicator is-synced';
+            el.title = `Shared User Index active: ${st.customPath || st.customFolder || ''}`;
+            el.innerHTML = infoSvg;
+            el.style.display = 'inline-flex';
         }
     },
 

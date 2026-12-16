@@ -1410,3 +1410,134 @@ body.light-mode {
 .light-mode .mf-sidebar-seg-btn.active svg {
     color: #7c3aed !important;
 }
+
+/* Shared / Network User Index Sync (Settings + Discover + History) */
+.light-mode .mf-user-index-config-row {
+    background: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+}
+
+.light-mode .mf-user-index-preview {
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-index-sync-indicator.is-synced {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-index-sync-indicator.is-synced:hover {
+    color: #6d28d9 !important;
+}
+
+.light-mode .mf-index-sync-indicator.is-offline {
+    background: #fef9c3 !important;
+    border-color: #facc15 !important;
+    color: #854d0e !important;
+}
+
+.light-mode .mf-index-sync-indicator.is-offline svg {
+    color: #ca8a04 !important;
+}
+
+.light-mode .mf-index-sync-retry {
+    background: #fef08a !important;
+    border-color: #eab308 !important;
+    color: #713f12 !important;
+}
+
+.light-mode .mf-index-sync-retry:hover {
+    background: #fde047 !important;
+}
+
+.light-mode .mf-history-sync-icon {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #ca8a04 !important;
+}
+
+.light-mode .mf-history-sync-icon:hover {
+    background: #fef9c3 !important;
+    border-color: #eab308 !important;
+    color: #a16207 !important;
+}
+
+.light-mode .mf-history-sync-icon.is-offline {
+    background: #fef9c3 !important;
+    border-color: #eab308 !important;
+    color: #a16207 !important;
+}
+
+.light-mode .mf-user-index-discovery {
+    background: #f5f3ff !important;
+    border-color: #c4b5fd !important;
+}
+
+.light-mode .mf-user-index-disc-header {
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-user-index-disc-item {
+    background: #ffffff !important;
+    border-color: #e2e8f0 !important;
+}
+
+.light-mode .mf-user-index-disc-title {
+    color: #111827 !important;
+}
+
+.light-mode .mf-user-index-disc-file {
+    background: #f1f5f9 !important;
+    color: #5b21b6 !important;
+}
+
+.light-mode .mf-user-index-disc-meta {
+    color: #4b5563 !important;
+}
+
+.light-mode .mf-user-index-disc-footer {
+    border-top-color: #e2e8f0 !important;
+}
+
+/* Loaded Project Links Popover */
+.light-mode .mf-project-links-popover {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16) !important;
+}
+
+.light-mode .mf-project-links-header,
+.light-mode .mf-project-links-sub,
+.light-mode .mf-project-links-empty {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-project-links-item {
+    color: #1f2937 !important;
+}
+
+.light-mode .mf-project-links-item:hover {
+    background: #f5f3ff !important;
+    border-color: #c4b5fd !important;
+}
+
+.light-mode .mf-project-links-icon {
+    color: #7c3aed !important;
+}
+
+.light-mode .mf-project-links-label {
+    color: #111827 !important;
+}
+
+.light-mode .mf-project-links-copy {
+    color: #6b7280 !important;
+}
+
+.light-mode .mf-project-links-copy:hover {
+    background: #f3f4f6 !important;
+    border-color: #d1d5db !important;
+    color: #111827 !important;
+}
+
+.light-mode .mf-project-links-divider {
+    background: #e5e7eb !important;
+}

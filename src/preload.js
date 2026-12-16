@@ -205,6 +205,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
     // =================== LIVING USER INDEX & ID DICTIONARY APIS ===================
 
+    getUserIndexConfig: (userInfo = null) => ipcRenderer.invoke('get-user-index-config', userInfo),
+
+    saveUserIndexConfig: (userInfo = null, config = {}) =>
+        ipcRenderer.invoke('save-user-index-config', userInfo, config),
+
+    testUserIndexFolder: (customFolder = '', userInfo = null, customFileName = '') =>
+        ipcRenderer.invoke('test-user-index-folder', customFolder, userInfo, customFileName),
+
+    inspectUserIndexFolder: (customFolder = '', userInfo = null, customFileName = '') =>
+        ipcRenderer.invoke('inspect-user-index-folder', customFolder, userInfo, customFileName),
+
+    saveSharedUserProfile: (userInfo = null, profileBundle = {}) =>
+        ipcRenderer.invoke('save-shared-user-profile', userInfo, profileBundle),
+
     loadUserIndex: (userInfo = null) => ipcRenderer.invoke('load-user-index', userInfo),
 
     upsertUserIndexProject: (projectPath, baseRoot = null, userInfo = null) =>

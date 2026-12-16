@@ -340,6 +340,35 @@ test('left-sidebar.html and index.html wire top switcher, Template Options icon,
     assert.match(indexHtml, /id="loadedProjectReuseBtn"/);
     assert.match(indexHtml, /id="loadedProjectExtendBtn"/);
     assert.match(indexHtml, /id="loadedProjectDiscoverBtn"/);
+    assert.match(indexHtml, /id="loadedProjectLinksBtn"/);
     assert.match(tmSrc, /oncontextmenu="templateManager\.handleTemplateContextMenu\(\$\{index\}, event\);"/);
     assert.match(tmSrc, /manuallyCollapsedTemplateKeys/);
+});
+
+test('projectResolver.extractLoadedProjectLinks extracts OMERO, eLabFTW, RSpace, README HTML, and folder path', () => {
+    const links = projectResolver.extractLoadedProjectLinks({
+        projectName: 'Confocal_Exp_01',
+        projectDir: 'D:\\Projects\\Confocal_Exp_01',
+        metadata: {
+            metafold_integration: {
+                external_links: {
+                    omero: { url: 'https://omero.example.org/webclient/?show=dataset-42' },
+                    elabftw: { url: 'https://elab.example.org/experiments.php?mode=view&id=99' }
+                }
+            }
+        },
+        project: {
+            hasReadme: true,
+            readmeFilename: 'Confocal_Exp_01-README.html',
+            integrations: {
+                rspace: { url: 'https://rspace.example.org/workspace/SD123' }
+            }
+        }
+    });
+
+    assert.equal(links.omero, 'https://omero.example.org/webclient/?show=dataset-42');
+    assert.equal(links.elabftw, 'https://elab.example.org/experiments.php?mode=view&id=99');
+    assert.equal(links.rspace, 'https://rspace.example.org/workspace/SD123');
+    assert.equal(links.readmePath, 'D:\\Projects\\Confocal_Exp_01\\Confocal_Exp_01-README.html');
+    assert.equal(links.folderPath, 'D:\\Projects\\Confocal_Exp_01');
 });

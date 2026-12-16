@@ -172,6 +172,9 @@ const profileManager = {
             }
 
             console.log('💾 Profiles saved to files in:', this._dataDir);
+            if (typeof window !== 'undefined' && typeof window.syncCurrentProfileToSharedFolder === 'function') {
+                window.syncCurrentProfileToSharedFolder().catch(() => {});
+            }
         } catch (error) {
             console.error('❌ Error saving profiles:', error);
         }

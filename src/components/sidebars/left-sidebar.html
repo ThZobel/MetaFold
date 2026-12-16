@@ -235,12 +235,25 @@ display: none;
             </div>
             <span id="projectHistoryCount" class="mf-history-count"></span>
             <button type="button"
+                id="projectHistorySyncIcon"
+                class="mf-history-sync-icon"
+                style="display: none;"
+                onclick="window.projectHistoryManager && window.projectHistoryManager.loadAndRender()"
+                title="Shared User Index status"
+                aria-label="Shared User Index status">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6"/>
+                    <path d="M8 7.2v3.6"/>
+                    <circle cx="8" cy="4.9" r="0.75" fill="currentColor" stroke="none"/>
+                </svg>
+            </button>
+            <button type="button"
                 id="projectHistoryRefreshBtn"
                 class="mf-history-refresh-btn"
                 onclick="window.projectHistoryManager && window.projectHistoryManager.loadAndRender()"
                 title="Refresh project history"
                 aria-label="Refresh project history">
-                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6L13.8 6"/>
                     <path d="M13.8 2.8V6h-3.2"/>
                 </svg>

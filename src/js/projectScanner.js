@@ -62,9 +62,15 @@ const projectScanner = {
             }
             if (res && res.success && window.projectHistoryManager) {
                 window.projectHistoryManager.projects = res.projects || [];
+                if (res.syncStatus && typeof window.projectHistoryManager.updateSyncStatus === 'function') {
+                    window.projectHistoryManager.updateSyncStatus(res.syncStatus);
+                }
                 if (window.projectHistoryManager.activeView === 'history' && typeof window.projectHistoryManager.renderList === 'function') {
                     window.projectHistoryManager.renderList();
                 }
+            }
+            if (res && res.syncStatus && window.facetSearch && typeof window.facetSearch.updateUserIndexSyncIndicator === 'function') {
+                window.facetSearch.updateUserIndexSyncIndicator(res.syncStatus);
             }
         } catch (err) {
             console.warn('Could not update User Index badge:', err);

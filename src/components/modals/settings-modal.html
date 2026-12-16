@@ -56,6 +56,41 @@
                 <small>Automatically detects rapid barcode scanner input (<code>metafold:tpl:...</code> / <code>metafold:proj:...</code>) whenever no text field is focused.</small>
             </div>
 
+            <!-- =================== SHARED / NETWORK USER INDEX SETTINGS =================== -->
+            <div class="settings-section mf-user-index-settings" id="customUserIndexSettings" style="margin-top: 22px;">
+                <h3
+                    style="font-size: 1.1rem; font-weight: 600; margin-bottom: 10px; color: #e0e0e0; border-bottom: 2px solid rgba(124, 58, 237, 0.3); padding-bottom: 8px;">
+                    🔄 Living User Index Sync
+                </h3>
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <label style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="customUserIndexEnabled" onchange="onCustomUserIndexToggle()">
+                        <span>Use custom / network folder for User Index</span>
+                    </label>
+                    <small>Stores your User Index under <code>&lt;folder&gt;/MetaFold/user_index_&lt;user&gt;.json</code> to keep projects synced across PCs. Falls back automatically to the local index when offline and merges changes once reachable again.</small>
+                </div>
+
+                <div id="customUserIndexConfigRow" class="mf-user-index-config-row" style="display: none;">
+                    <div class="mf-user-index-input-row">
+                        <input type="text" id="customUserIndexFolder" class="mf-repo-input"
+                            placeholder="e.g. \\server\share\group\user"
+                            oninput="updateCustomUserIndexPreview()"
+                            onchange="saveCustomUserIndexSettings()">
+                        <button type="button" class="btn btn-secondary btn-small"
+                            onclick="browseCustomUserIndexFolder()" title="Browse for folder">
+                            📁 Browse
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-small"
+                            onclick="testCustomUserIndexFolder()" title="Check folder reachability">
+                            🔌 Test
+                        </button>
+                    </div>
+                    <div id="customUserIndexResolvedPreview" class="mf-user-index-preview"></div>
+                    <div id="customUserIndexTestStatus" class="mf-repo-test-status" style="margin-top: 4px;"></div>
+                    <div id="customUserIndexDiscoveryBox" class="mf-user-index-discovery" style="display: none;"></div>
+                </div>
+            </div>
+
             <!-- =================== TEMPLATE REPOSITORIES SETTINGS UI =================== -->
             <div class="settings-section" id="templateRepositoriesSettings" style="margin-top: 26px;">
                 <h3

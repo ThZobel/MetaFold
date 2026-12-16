@@ -13,6 +13,7 @@ const {
 } = require('./js/main/projectMetadataStore.js');
 const templateFileLoader = require('./js/main/templateFileLoader.js');
 const templateDefaultsFile = require('./js/main/templateDefaultsFile.js');
+const userIndexStore = require('./js/main/userIndexStore.js');
 const zplPrinter = require('./js/main/zplPrinter.js');
 
 let mainWindow;
@@ -2634,36 +2635,71 @@ ipcMain.handle('fetch-repo-json', async (event, targetUrl, options = {}) => {
 
 // =================== LIVING USER INDEX APIS ===================
 
+function getMetaFoldBaseDirectory() {
+    return path.join(app.getPath('home'), 'MetaFold');
+}
+
+ipcMain.handle('get-user-index-config', async (event, userInfo = null) => {
+    try {
+        const config = await userIndexStore.loadUserIndexConfig(getMetaFoldBaseDirectory(), userInfo);
+        return { success: true, ...config };
+    } catch (error) {
+        return { success: false, enabled: false, customFolder: '', resolvedCustomPath: '', error: error.message };
+    }
+});
+
+ipcMain.handle('save-user-index-config', async (event, userInfo = null, config = {}) => {
+    try {
+        return await userIndexStore.saveUserIndexConfig(getMetaFoldBaseDirectory(), userInfo, config);
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+});
+
+ipcMain.handle('test-user-index-folder', async (event, customFolder = '', userInfo = null, customFileName = '') => {
+    try {
+        return await userIndexStore.testCustomFolder({ customFolder, userInfo, customFileName });
+    } catch (error) {
+        return { success: false, reachable: false, reason: error.message, resolvedPath: '', existingIndices: [] };
+    }
+});
+
+ipcMain.handle('inspect-user-index-folder', async (event, customFolder = '', userInfo = null, customFileName = '') => {
+    try {
+        return await userIndexStore.inspectCustomFolder({ customFolder, userInfo, customFileName });
+    } catch (error) {
+        return { success: false, reachable: false, reason: error.message, resolvedPath: '', existingIndices: [] };
+    }
+});
+
+ipcMain.handle('save-shared-user-profile', async (event, userInfo = null, profileBundle = {}) => {
+    try {
+        return await userIndexStore.saveSharedProfile({
+            metafoldDir: getMetaFoldBaseDirectory(),
+            userInfo,
+            profileBundle
+        });
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+});
+
 ipcMain.handle('load-user-index', async (event, userInfo = null) => {
     try {
         const templatesDir = await ensureTemplatesDirectory(userInfo);
-        const indexPath = path.join(templatesDir, 'user_index.json');
-        try {
-            const content = await fs.readFile(indexPath, 'utf8');
-            const data = JSON.parse(content);
-            const projects = Array.isArray(data) ? data : (data.projects || []);
-            populateLineageForProjects(projects);
-            return {
-                success: true,
-                projects,
-                indexPath,
-                count: projects.length
-            };
-        } catch (readErr) {
-            // Index file does not exist yet: return empty list cleanly
-            return {
-                success: true,
-                projects: [],
-                indexPath,
-                count: 0
-            };
-        }
+        return await userIndexStore.loadUserIndex({
+            metafoldDir: getMetaFoldBaseDirectory(),
+            localTemplatesDir: templatesDir,
+            userInfo,
+            populateLineage: populateLineageForProjects
+        });
     } catch (error) {
         console.warn('⚠️ load-user-index warning:', error.message);
         return {
             success: true,
             projects: [],
-            count: 0
+            count: 0,
+            syncStatus: { enabled: false, reachable: true, mode: 'local' }
         };
     }
 });
@@ -2671,15 +2707,11 @@ ipcMain.handle('load-user-index', async (event, userInfo = null) => {
 ipcMain.handle('clear-user-index', async (event, userInfo = null) => {
     try {
         const templatesDir = await ensureTemplatesDirectory(userInfo);
-        const indexPath = path.join(templatesDir, 'user_index.json');
-        await fs.writeFile(indexPath, JSON.stringify({
-            schemaVersion: metafoldSchema.SCHEMA_VERSION,
-            schemaType: metafoldSchema.SCHEMA_TYPES.USER_INDEX,
-            version: metafoldSchema.SCHEMA_VERSION,
-            updatedAt: new Date().toISOString(),
-            projects: []
-        }, null, 2), 'utf8');
-        return { success: true };
+        return await userIndexStore.clearUserIndex({
+            metafoldDir: getMetaFoldBaseDirectory(),
+            localTemplatesDir: templatesDir,
+            userInfo
+        });
     } catch (error) {
         return { success: false, error: error.message };
     }
@@ -2688,32 +2720,13 @@ ipcMain.handle('clear-user-index', async (event, userInfo = null) => {
 ipcMain.handle('merge-projects-into-user-index', async (event, newProjects, basePath = null, userInfo = null) => {
     try {
         const templatesDir = await ensureTemplatesDirectory(userInfo);
-        const indexPath = path.join(templatesDir, 'user_index.json');
-        let existing = [];
-        try {
-            const content = await fs.readFile(indexPath, 'utf8');
-            const data = JSON.parse(content);
-            existing = Array.isArray(data) ? data : (data.projects || []);
-        } catch (_) { }
-
-        const pathMap = new Map();
-        for (const p of existing) {
-            if (p && p.path) pathMap.set(path.resolve(p.path).toLowerCase(), p);
-        }
-        for (const p of (newProjects || [])) {
-            if (p && p.path) pathMap.set(path.resolve(p.path).toLowerCase(), p);
-        }
-
-        const merged = Array.from(pathMap.values());
-        populateLineageForProjects(merged);
-        await fs.writeFile(indexPath, JSON.stringify({
-            schemaVersion: metafoldSchema.SCHEMA_VERSION,
-            schemaType: metafoldSchema.SCHEMA_TYPES.USER_INDEX,
-            version: metafoldSchema.SCHEMA_VERSION,
-            updatedAt: new Date().toISOString(),
-            projects: merged
-        }, null, 2), 'utf8');
-        return { success: true, count: merged.length };
+        return await userIndexStore.mergeProjectsIntoUserIndex({
+            metafoldDir: getMetaFoldBaseDirectory(),
+            localTemplatesDir: templatesDir,
+            userInfo,
+            newProjects: newProjects || [],
+            populateLineage: populateLineageForProjects
+        });
     } catch (error) {
         return { success: false, error: error.message };
     }
@@ -2722,20 +2735,12 @@ ipcMain.handle('merge-projects-into-user-index', async (event, newProjects, base
 ipcMain.handle('remove-from-user-index', async (event, projectPath, userInfo = null) => {
     try {
         const templatesDir = await ensureTemplatesDirectory(userInfo);
-        const indexPath = path.join(templatesDir, 'user_index.json');
-        const content = await fs.readFile(indexPath, 'utf8');
-        const data = JSON.parse(content);
-        let projects = Array.isArray(data) ? data : (data.projects || []);
-        const targetResolved = path.resolve(projectPath).toLowerCase();
-        projects = projects.filter(p => path.resolve(p.path).toLowerCase() !== targetResolved);
-        await fs.writeFile(indexPath, JSON.stringify({
-            schemaVersion: metafoldSchema.SCHEMA_VERSION,
-            schemaType: metafoldSchema.SCHEMA_TYPES.USER_INDEX,
-            version: metafoldSchema.SCHEMA_VERSION,
-            updatedAt: new Date().toISOString(),
-            projects
-        }, null, 2), 'utf8');
-        return { success: true, count: projects.length };
+        return await userIndexStore.removeProjectFromUserIndex({
+            metafoldDir: getMetaFoldBaseDirectory(),
+            localTemplatesDir: templatesDir,
+            userInfo,
+            projectPath
+        });
     } catch (error) {
         return { success: false, error: error.message };
     }
@@ -2746,13 +2751,6 @@ ipcMain.handle('remove-from-user-index', async (event, projectPath, userInfo = n
 async function upsertSingleProjectInUserIndex(projectPath, basePath = null, userInfo = null) {
     try {
         const templatesDir = await ensureTemplatesDirectory(userInfo);
-        const indexPath = path.join(templatesDir, 'user_index.json');
-        let existing = [];
-        try {
-            const content = await fs.readFile(indexPath, 'utf8');
-            const data = JSON.parse(content);
-            existing = Array.isArray(data) ? data : (data.projects || []);
-        } catch (_) { }
 
         // Find metadata file
         const normPath = path.resolve(projectPath);
@@ -2767,23 +2765,22 @@ async function upsertSingleProjectInUserIndex(projectPath, basePath = null, user
         if (!project) return { success: false, message: 'Could not parse project' };
         project.hasMetadata = true;
 
-        const pathMap = new Map();
-        for (const p of existing) {
-            if (p && p.path) pathMap.set(path.resolve(p.path).toLowerCase(), p);
-        }
-        const projectKey = path.resolve(project.path).toLowerCase();
-        pathMap.set(projectKey, project);
+        const res = await userIndexStore.mergeProjectsIntoUserIndex({
+            metafoldDir: getMetaFoldBaseDirectory(),
+            localTemplatesDir: templatesDir,
+            userInfo,
+            newProjects: [project],
+            populateLineage: populateLineageForProjects
+        });
 
-        const merged = Array.from(pathMap.values());
-        populateLineageForProjects(merged);
-        await fs.writeFile(indexPath, JSON.stringify({
-            schemaVersion: metafoldSchema.SCHEMA_VERSION,
-            schemaType: metafoldSchema.SCHEMA_TYPES.USER_INDEX,
-            version: metafoldSchema.SCHEMA_VERSION,
-            updatedAt: new Date().toISOString(),
-            projects: merged
-        }, null, 2), 'utf8');
-        return { success: true, project: pathMap.get(projectKey) || project };
+        const projectKey = userIndexStore.normalizePathKey(project.path);
+        const projectIdKey = userIndexStore.extractProjectId(project);
+        const savedProj = (res.projects || []).find(p =>
+            (projectIdKey && userIndexStore.extractProjectId(p) === projectIdKey) ||
+            userIndexStore.normalizePathKey(p?.path) === projectKey
+        ) || project;
+
+        return { success: true, project: savedProj, syncStatus: res.syncStatus };
     } catch (err) {
         console.warn('⚠️ upsertSingleProjectInUserIndex error:', err.message);
         return { success: false, error: err.message };
@@ -3921,28 +3918,23 @@ ipcMain.handle('harvest-ids-from-folder', async (event, dirPath, recursive, user
             fsSync.writeFileSync(filePath, JSON.stringify(newArray, null, 2), 'utf8');
         }
 
-        // 2. Also merge discovered projects and tags into user_index.json so Living User Index stays in sync
+        // 2. Also merge discovered projects and tags into user_index.json (local + shared if configured)
         let newTagsCount = 0;
         let totalTags = extractedTagsSet.size;
         try {
             const templatesDir = await ensureTemplatesDirectory(userInfo);
-            const indexPath = path.join(templatesDir, 'user_index.json');
-            let existingProjects = [];
-            let existingCustomTags = [];
-            if (fsSync.existsSync(indexPath)) {
-                try {
-                    const rawIdx = JSON.parse(fsSync.readFileSync(indexPath, 'utf8'));
-                    existingProjects = Array.isArray(rawIdx) ? rawIdx : (rawIdx.projects || []);
-                    existingCustomTags = Array.isArray(rawIdx.customTags) ? rawIdx.customTags : [];
-                } catch (_) { }
-            }
+            const currentIdx = await userIndexStore.loadUserIndex({
+                metafoldDir: getMetaFoldBaseDirectory(),
+                localTemplatesDir: templatesDir,
+                userInfo
+            });
+            const existingProjects = currentIdx.projects || [];
+            const existingCustomTags = currentIdx.customTags || [];
 
             const beforeTagsSet = new Set(existingCustomTags.map(t => String(t).trim()).filter(Boolean));
             existingProjects.forEach(p => {
                 if (p?.lineage?.tags) p.lineage.tags.forEach(t => beforeTagsSet.add(String(t).trim()));
                 if (p?.metadata) {
-                    const prevSize = extractedTagsSet.size;
-                    // collect existing project tags into beforeTagsSet
                     const walkExistingTags = (o) => {
                         if (!o || typeof o !== 'object') return;
                         for (const [k, v] of Object.entries(o)) {
@@ -3958,25 +3950,17 @@ ipcMain.handle('harvest-ids-from-folder', async (event, dirPath, recursive, user
                 }
             });
 
-            const pathMap = new Map();
-            for (const p of existingProjects) {
-                if (p && p.path) pathMap.set(path.resolve(p.path).toLowerCase(), p);
-            }
-
+            const parsedNewProjects = [];
             for (const item of scannedProjectDirs) {
                 try {
                     const parsedProj = await parseMetaFoldProject(item.dir, item.metaFile);
                     if (parsedProj) {
                         parsedProj.hasMetadata = true;
-                        pathMap.set(path.resolve(parsedProj.path).toLowerCase(), parsedProj);
+                        parsedNewProjects.push(parsedProj);
                     }
                 } catch (_) { }
             }
 
-            const mergedProjects = Array.from(pathMap.values());
-            populateLineageForProjects(mergedProjects);
-
-            const mergedCustomTags = Array.from(new Set([...existingCustomTags, ...Array.from(extractedTagsSet)])).filter(Boolean).sort();
             const allAfterTags = new Set(beforeTagsSet);
             extractedTagsSet.forEach(t => {
                 if (t && !beforeTagsSet.has(t)) newTagsCount++;
@@ -3984,15 +3968,15 @@ ipcMain.handle('harvest-ids-from-folder', async (event, dirPath, recursive, user
             });
             totalTags = allAfterTags.size;
 
-            if (scannedProjectDirs.length > 0 || newTagsCount > 0) {
-                await fs.writeFile(indexPath, JSON.stringify({
-                    schemaVersion: metafoldSchema.SCHEMA_VERSION,
-                    schemaType: metafoldSchema.SCHEMA_TYPES.USER_INDEX,
-                    version: metafoldSchema.SCHEMA_VERSION,
-                    updatedAt: new Date().toISOString(),
-                    customTags: mergedCustomTags,
-                    projects: mergedProjects
-                }, null, 2), 'utf8');
+            if (parsedNewProjects.length > 0 || newTagsCount > 0) {
+                await userIndexStore.mergeProjectsIntoUserIndex({
+                    metafoldDir: getMetaFoldBaseDirectory(),
+                    localTemplatesDir: templatesDir,
+                    userInfo,
+                    newProjects: parsedNewProjects,
+                    extraTags: Array.from(extractedTagsSet),
+                    populateLineage: populateLineageForProjects
+                });
             }
         } catch (idxErr) {
             console.warn('⚠️ Could not update user_index.json during harvest-ids-from-folder:', idxErr.message);

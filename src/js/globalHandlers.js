@@ -599,6 +599,11 @@ window.showSettingsModal = async function () {
             await window.initializeTemplateRepositoriesSettings();
         }
 
+        // Load custom User Index sync settings
+        if (typeof window.loadCustomUserIndexSettings === 'function') {
+            await window.loadCustomUserIndexSettings();
+        }
+
         modal.style.display = 'block';
 
     } catch (error) {
@@ -1062,6 +1067,531 @@ window.updateGlobalHidScannerSetting = async function () {
         }
     } catch (error) {
         console.error('❌ Error updating global HID scanner setting:', error);
+    }
+};
+
+// =================== CUSTOM / SHARED USER INDEX SETTINGS ===================
+
+window._customUserIndexState = {
+    customFileName: '',
+    lastFolder: '',
+    discovered: [],
+    expectedFileName: ''
+};
+
+function _escUserIdxHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function _computeCustomUserIndexPreviewPath(folder, userInfo, customFileName = '') {
+    const raw = String(folder || '').trim();
+    if (!raw) return '';
+    const sep = raw.includes('\\') && !raw.includes('/') ? '\\' : (raw.includes('/') ? '/' : '\\');
+    const clean = /^[a-zA-Z]:[\\/]+$/.test(raw) ? raw.slice(0, 2) + sep : raw.replace(/[\\/]+$/, '');
+    const parts = clean.split(/[\\/]/).filter(Boolean);
+    const lastSeg = (parts[parts.length - 1] || '').toLowerCase();
+    const rawUser = (userInfo && userInfo.username && userInfo.username !== 'Unknown' && userInfo.username !== 'User')
+        ? String(userInfo.username).trim()
+        : 'default';
+    const safeUser = rawUser.replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, '_').replace(/\.+/g, '_').replace(/^_+|_+$/g, '') || 'default';
+    const fileName = (customFileName && /^user_index(?:_[a-zA-Z0-9._-]+)?\.json$/i.test(customFileName))
+        ? customFileName
+        : `user_index_${safeUser}.json`;
+    const dirWithSub = lastSeg === 'metafold' ? clean : `${clean}${sep}MetaFold`;
+    return `${dirWithSub}${sep}${fileName}`;
+}
+
+window.buildCurrentSharedProfileBundle = function () {
+    const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+    const pm = window.profileManager;
+    const username = (userInfo && userInfo.username && userInfo.username !== 'Unknown' && userInfo.username !== 'User')
+        ? String(userInfo.username).trim()
+        : '';
+
+    let userObj = null;
+    let groupObj = null;
+
+    if (pm && pm.initialized) {
+        const u = username ? pm.getUserByUsername?.(username) : (Array.isArray(pm.users) && pm.users.length === 1 ? pm.users[0] : null);
+        if (u) {
+            userObj = {
+                username: u.username || username,
+                title: u.title || '',
+                firstName: u.firstName || '',
+                lastName: u.lastName || '',
+                email: u.email || '',
+                orcid: u.orcid || '',
+                affiliation: u.affiliation || '',
+                role: u.role || ''
+            };
+            const primaryGrp = u.primaryGroupId ? pm.getGroupById?.(u.primaryGroupId) : null;
+            if (primaryGrp) {
+                groupObj = {
+                    name: primaryGrp.name || '',
+                    principalInvestigator: primaryGrp.principalInvestigator || '',
+                    piEmail: primaryGrp.piEmail || '',
+                    piOrcid: primaryGrp.piOrcid || '',
+                    institution: primaryGrp.institution || '',
+                    department: primaryGrp.department || '',
+                    description: primaryGrp.description || ''
+                };
+            }
+        }
+    }
+
+    if (!userObj && username) {
+        userObj = { username };
+    }
+    if (!groupObj && userInfo?.groupname && userInfo.groupname !== 'Default' && userInfo.groupname !== 'Unknown') {
+        groupObj = { name: String(userInfo.groupname).trim() };
+    }
+
+    return { user: userObj, group: groupObj };
+};
+
+window.syncCurrentProfileToSharedFolder = async function () {
+    if (!window.electronAPI || typeof window.electronAPI.saveSharedUserProfile !== 'function') return;
+    try {
+        const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+        const bundle = window.buildCurrentSharedProfileBundle();
+        if (!bundle.user && !bundle.group) return;
+        await window.electronAPI.saveSharedUserProfile(userInfo, bundle);
+    } catch (_) {
+        // Non-fatal best-effort sync
+    }
+};
+
+window.importSharedUserProfile = async function (profile) {
+    if (!profile || (!profile.user && !profile.group)) return false;
+    const pm = window.profileManager;
+    if (!pm) return false;
+
+    try {
+        if (!pm.initialized && typeof pm.init === 'function') {
+            await pm.init();
+        }
+
+        let targetGroupId = null;
+        if (profile.group && profile.group.name) {
+            let existingGrp = pm.getGroupByName?.(profile.group.name);
+            if (existingGrp) {
+                const updates = {};
+                for (const k of ['principalInvestigator', 'piEmail', 'piOrcid', 'institution', 'department', 'description']) {
+                    if (profile.group[k] && !existingGrp[k]) updates[k] = profile.group[k];
+                }
+                if (Object.keys(updates).length > 0 && typeof pm.updateGroup === 'function') {
+                    await pm.updateGroup(existingGrp.id, updates);
+                }
+                targetGroupId = existingGrp.id;
+            } else if (typeof pm.createGroup === 'function') {
+                const createdGrp = await pm.createGroup({
+                    name: profile.group.name,
+                    principalInvestigator: profile.group.principalInvestigator || '',
+                    piEmail: profile.group.piEmail || '',
+                    piOrcid: profile.group.piOrcid || '',
+                    institution: profile.group.institution || '',
+                    department: profile.group.department || '',
+                    description: profile.group.description || ''
+                });
+                targetGroupId = createdGrp?.id || null;
+            }
+        }
+
+        if (profile.user && typeof pm.createOrUpdateUser === 'function') {
+            const currentInfo = window.userManager?.getCurrentUserInfo?.() || null;
+            const localUsername = (currentInfo?.username && currentInfo.username !== 'Unknown' && currentInfo.username !== 'User')
+                ? currentInfo.username
+                : (profile.user.username || 'User');
+            const targetUsername = profile.user.username || localUsername;
+
+            const existingUser = pm.getUserByUsername?.(targetUsername) || pm.getUserByUsername?.(localUsername);
+            const groupIds = Array.from(new Set([
+                ...(Array.isArray(existingUser?.groupIds) ? existingUser.groupIds : []),
+                ...(targetGroupId ? [targetGroupId] : [])
+            ]));
+
+            await pm.createOrUpdateUser({
+                username: targetUsername,
+                title: profile.user.title || existingUser?.title || '',
+                firstName: profile.user.firstName || existingUser?.firstName || '',
+                lastName: profile.user.lastName || existingUser?.lastName || '',
+                email: profile.user.email || existingUser?.email || '',
+                orcid: profile.user.orcid || existingUser?.orcid || '',
+                affiliation: profile.user.affiliation || existingUser?.affiliation || '',
+                role: profile.user.role || existingUser?.role || '',
+                groupIds,
+                primaryGroupId: targetGroupId || existingUser?.primaryGroupId || null
+            });
+        }
+        return true;
+    } catch (err) {
+        console.warn('⚠️ Could not import shared user profile:', err);
+        return false;
+    }
+};
+
+window.updateCustomUserIndexPreview = function () {
+    const input = document.getElementById('customUserIndexFolder');
+    const preview = document.getElementById('customUserIndexResolvedPreview');
+    if (!preview) return;
+    const folder = input ? input.value.trim() : '';
+    if (!folder) {
+        preview.textContent = '';
+        preview.style.display = 'none';
+        return;
+    }
+    const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+    const activeFileName = (folder === window._customUserIndexState.lastFolder)
+        ? window._customUserIndexState.customFileName
+        : '';
+    const resolved = _computeCustomUserIndexPreviewPath(folder, userInfo, activeFileName);
+    preview.textContent = `Index file: ${resolved}`;
+    preview.style.display = 'block';
+};
+
+function _renderCustomUserIndexDiscovery(inspectRes) {
+    const box = document.getElementById('customUserIndexDiscoveryBox');
+    if (!box) return;
+
+    const list = Array.isArray(inspectRes?.existingIndices) ? inspectRes.existingIndices : [];
+    window._customUserIndexState.discovered = list;
+    window._customUserIndexState.expectedFileName = inspectRes?.expectedFileName || '';
+
+    // Show discovery card when existing index(es) are found that are not already cleanly matched,
+    // OR multiple indices exist in the folder, OR a companion profile is available to import.
+    const shouldPrompt = list.length > 1 || (list.length === 1 && (
+        !list[0].isCurrentlySelected ||
+        !list[0].isExpectedForCurrentUser ||
+        list[0].hasProfile
+    ));
+
+    if (!inspectRes?.reachable || !shouldPrompt) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+    }
+
+    const heading = list.length === 1
+        ? 'Existing MetaFold index found in this folder:'
+        : `${list.length} MetaFold user indices found in this folder:`;
+
+    const itemsHtml = list.map((item, idx) => {
+        const displayName = item.profile?.user?.username || item.label || item.fileName;
+        const groupName = item.profile?.group?.name || '';
+        const orcid = item.profile?.user?.orcid || '';
+        const metaBits = [`${item.projectCount} project${item.projectCount === 1 ? '' : 's'}`];
+        if (groupName) metaBits.push(`Group: ${groupName}`);
+        if (orcid) metaBits.push(`ORCID: ${orcid}`);
+
+        return `
+            <div class="mf-user-index-disc-item${item.isCurrentlySelected ? ' is-connected' : ''}">
+                <div class="mf-user-index-disc-info">
+                    <div class="mf-user-index-disc-title">
+                        <strong>${_escUserIdxHtml(displayName)}</strong>
+                        <code class="mf-user-index-disc-file">${_escUserIdxHtml(item.fileName)}</code>
+                        ${item.isCurrentlySelected ? '<span class="mf-user-index-disc-badge">Connected</span>' : ''}
+                    </div>
+                    <div class="mf-user-index-disc-meta">${_escUserIdxHtml(metaBits.join(' · '))}</div>
+                </div>
+                <div class="mf-user-index-disc-actions">
+                    ${item.hasProfile ? `
+                        <button type="button" class="btn btn-small"
+                            onclick="connectDiscoveredUserIndex(${idx}, true)"
+                            title="Connect to this shared index and import user/group profile info">
+                            Connect &amp; import profile
+                        </button>
+                    ` : ''}
+                    <button type="button" class="btn btn-secondary btn-small"
+                        onclick="connectDiscoveredUserIndex(${idx}, false)"
+                        title="Connect to this shared index file">
+                        ${item.isCurrentlySelected ? 'Re-sync' : 'Connect index'}
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    const hasOwnAlready = list.some(i => i.isExpectedForCurrentUser);
+    const sepBtnHtml = !hasOwnAlready && inspectRes.expectedFileName ? `
+        <div class="mf-user-index-disc-footer">
+            <button type="button" class="mf-text-link mf-text-link-quiet"
+                onclick="useSeparateCustomUserIndexFile()">
+                Create separate file (${_escUserIdxHtml(inspectRes.expectedFileName)}) instead
+            </button>
+        </div>
+    ` : '';
+
+    box.innerHTML = `
+        <div class="mf-user-index-disc-header">${_escUserIdxHtml(heading)}</div>
+        <div class="mf-user-index-disc-list">${itemsHtml}</div>
+        ${sepBtnHtml}
+    `;
+    box.style.display = 'block';
+}
+
+window.connectDiscoveredUserIndex = async function (idx, importProfile = false) {
+    const entry = window._customUserIndexState.discovered[idx];
+    const input = document.getElementById('customUserIndexFolder');
+    const cb = document.getElementById('customUserIndexEnabled');
+    const statusEl = document.getElementById('customUserIndexTestStatus');
+    const box = document.getElementById('customUserIndexDiscoveryBox');
+    if (!entry || !input) return;
+
+    const folder = input.value.trim();
+    if (cb) cb.checked = true;
+    window._customUserIndexState.customFileName = entry.fileName;
+    window._customUserIndexState.lastFolder = folder;
+
+    const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+    if (window.electronAPI?.saveUserIndexConfig) {
+        await window.electronAPI.saveUserIndexConfig(userInfo, {
+            enabled: true,
+            customFolder: folder,
+            customFileName: entry.fileName
+        });
+    }
+
+    let importedProfile = false;
+    if (importProfile && entry.profile) {
+        importedProfile = await window.importSharedUserProfile(entry.profile);
+    } else if (!entry.hasProfile) {
+        await window.syncCurrentProfileToSharedFolder();
+    }
+
+    window.updateCustomUserIndexPreview();
+    if (box) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+    }
+    if (statusEl) {
+        statusEl.textContent = importedProfile
+            ? `Connected to ${entry.fileName} and imported user/group profile.`
+            : `Connected to ${entry.fileName} (${entry.projectCount} projects).`;
+        statusEl.className = 'mf-repo-test-status is-ok';
+    }
+
+    await _refreshAllUserIndexViews();
+};
+
+window.useSeparateCustomUserIndexFile = async function () {
+    const input = document.getElementById('customUserIndexFolder');
+    const box = document.getElementById('customUserIndexDiscoveryBox');
+    const statusEl = document.getElementById('customUserIndexTestStatus');
+    if (!input) return;
+
+    const folder = input.value.trim();
+    window._customUserIndexState.customFileName = '';
+    window._customUserIndexState.lastFolder = folder;
+
+    const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+    if (window.electronAPI?.saveUserIndexConfig) {
+        await window.electronAPI.saveUserIndexConfig(userInfo, {
+            enabled: true,
+            customFolder: folder,
+            customFileName: ''
+        });
+    }
+    await window.syncCurrentProfileToSharedFolder();
+    window.updateCustomUserIndexPreview();
+    if (box) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+    }
+    if (statusEl) {
+        statusEl.textContent = 'Using separate index file in this folder.';
+        statusEl.className = 'mf-repo-test-status is-ok';
+    }
+    await _refreshAllUserIndexViews();
+};
+
+async function _refreshAllUserIndexViews() {
+    if (window.projectHistoryManager?.refreshIfVisible) {
+        await window.projectHistoryManager.refreshIfVisible();
+    }
+    if (window.projectScanner?.updateIndexBadge) {
+        await window.projectScanner.updateIndexBadge();
+    }
+    if (window.facetSearch && window.facetSearch.dataSource === 'user_index') {
+        const discoverTab = document.getElementById('discoverTabContent');
+        if (discoverTab && discoverTab.classList.contains('active')) {
+            await window.facetSearch.openFromUserIndex(true);
+        }
+    }
+}
+
+window.loadCustomUserIndexSettings = async function () {
+    const cb = document.getElementById('customUserIndexEnabled');
+    const row = document.getElementById('customUserIndexConfigRow');
+    const input = document.getElementById('customUserIndexFolder');
+    const statusEl = document.getElementById('customUserIndexTestStatus');
+    const box = document.getElementById('customUserIndexDiscoveryBox');
+    if (!cb || !input) return;
+
+    const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+    let enabled = false;
+    let customFolder = '';
+    let customFileName = '';
+
+    if (window.electronAPI && typeof window.electronAPI.getUserIndexConfig === 'function') {
+        try {
+            const cfg = await window.electronAPI.getUserIndexConfig(userInfo);
+            if (cfg && cfg.success) {
+                enabled = Boolean(cfg.enabled);
+                customFolder = cfg.customFolder || '';
+                customFileName = cfg.customFileName || '';
+            }
+        } catch (err) {
+            console.warn('⚠️ Could not load custom user index config:', err);
+        }
+    }
+
+    window._customUserIndexState.customFileName = customFileName;
+    window._customUserIndexState.lastFolder = customFolder;
+    cb.checked = enabled;
+    input.value = customFolder;
+    if (row) row.style.display = enabled ? 'block' : 'none';
+    if (statusEl) {
+        statusEl.textContent = '';
+        statusEl.className = 'mf-repo-test-status';
+    }
+    if (box) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+    }
+    window.updateCustomUserIndexPreview();
+};
+
+window.onCustomUserIndexToggle = async function () {
+    const cb = document.getElementById('customUserIndexEnabled');
+    const row = document.getElementById('customUserIndexConfigRow');
+    if (row && cb) {
+        row.style.display = cb.checked ? 'block' : 'none';
+    }
+    await window.saveCustomUserIndexSettings();
+};
+
+window.saveCustomUserIndexSettings = async function () {
+    const cb = document.getElementById('customUserIndexEnabled');
+    const input = document.getElementById('customUserIndexFolder');
+    const statusEl = document.getElementById('customUserIndexTestStatus');
+    const box = document.getElementById('customUserIndexDiscoveryBox');
+    if (!cb || !input) return;
+
+    const enabled = Boolean(cb.checked);
+    const customFolder = input.value.trim();
+    const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+
+    // Switching to a different folder resets any previously chosen customFileName
+    const folderChanged = customFolder !== window._customUserIndexState.lastFolder;
+    if (folderChanged) {
+        window._customUserIndexState.customFileName = '';
+        window._customUserIndexState.lastFolder = customFolder;
+    }
+    const customFileName = window._customUserIndexState.customFileName;
+
+    window.updateCustomUserIndexPreview();
+
+    if (window.electronAPI && typeof window.electronAPI.saveUserIndexConfig === 'function') {
+        try {
+            // If enabled & folder provided, inspect first so we don't blindly create a duplicate file
+            // when another PC's index (e.g. user_index_Thomas.json) already lives in that folder!
+            if (enabled && customFolder && typeof window.electronAPI.inspectUserIndexFolder === 'function') {
+                const inspectRes = await window.electronAPI.inspectUserIndexFolder(customFolder, userInfo, customFileName);
+                const list = Array.isArray(inspectRes?.existingIndices) ? inspectRes.existingIndices : [];
+                const hasOtherExisting = inspectRes?.reachable && list.length > 0 && !list.some(i => i.isCurrentlySelected);
+
+                if (hasOtherExisting) {
+                    _renderCustomUserIndexDiscovery(inspectRes);
+                    if (statusEl) {
+                        statusEl.textContent = 'Existing index found — choose how to connect below.';
+                        statusEl.className = 'mf-repo-test-status is-ok';
+                    }
+                    return;
+                }
+            }
+
+            const res = await window.electronAPI.saveUserIndexConfig(userInfo, { enabled, customFolder, customFileName });
+            if (!res || !res.success) {
+                if (statusEl) {
+                    statusEl.textContent = `Could not save setting: ${res?.error || 'Unknown error'}`;
+                    statusEl.className = 'mf-repo-test-status is-error';
+                }
+                return;
+            }
+
+            if (enabled && customFolder) {
+                await window.syncCurrentProfileToSharedFolder();
+                await window.testCustomUserIndexFolder();
+            } else {
+                if (box) {
+                    box.style.display = 'none';
+                    box.innerHTML = '';
+                }
+                if (statusEl) {
+                    statusEl.textContent = enabled ? 'Select a folder to enable syncing.' : 'Using local User Index only.';
+                    statusEl.className = 'mf-repo-test-status';
+                }
+            }
+
+            await _refreshAllUserIndexViews();
+        } catch (err) {
+            console.error('❌ Error saving custom User Index settings:', err);
+        }
+    }
+};
+
+window.browseCustomUserIndexFolder = async function () {
+    if (!window.electronAPI || typeof window.electronAPI.selectFolder !== 'function') return;
+    try {
+        const selected = await window.electronAPI.selectFolder();
+        if (!selected) return;
+        const input = document.getElementById('customUserIndexFolder');
+        if (input) input.value = selected;
+        await window.saveCustomUserIndexSettings();
+    } catch (err) {
+        console.error('❌ Error browsing custom User Index folder:', err);
+    }
+};
+
+window.testCustomUserIndexFolder = async function () {
+    const input = document.getElementById('customUserIndexFolder');
+    const statusEl = document.getElementById('customUserIndexTestStatus');
+    if (!input || !statusEl) return;
+
+    const folder = input.value.trim();
+    if (!folder) {
+        statusEl.textContent = 'Please select or enter a folder path first.';
+        statusEl.className = 'mf-repo-test-status is-error';
+        return;
+    }
+
+    if (!window.electronAPI || typeof window.electronAPI.testUserIndexFolder !== 'function') return;
+
+    statusEl.textContent = 'Checking folder reachability…';
+    statusEl.className = 'mf-repo-test-status';
+
+    try {
+        const userInfo = window.userManager?.getCurrentUserInfo?.() || null;
+        const res = await window.electronAPI.testUserIndexFolder(folder, userInfo, window._customUserIndexState.customFileName);
+        if (res && res.reachable) {
+            _renderCustomUserIndexDiscovery(res);
+            statusEl.textContent = res.existingFile
+                ? `Reachable — connected shared index (${res.existingCount} projects).`
+                : 'Reachable — MetaFold will create the shared index file automatically.';
+            statusEl.className = 'mf-repo-test-status is-ok';
+        } else {
+            _renderCustomUserIndexDiscovery(null);
+            statusEl.textContent = `Folder currently unreachable (${res?.reason || 'offline'}) — MetaFold will use the local index and sync automatically when available.`;
+            statusEl.className = 'mf-repo-test-status is-error';
+        }
+    } catch (err) {
+        statusEl.textContent = `Check failed: ${err.message}`;
+        statusEl.className = 'mf-repo-test-status is-error';
     }
 };
 

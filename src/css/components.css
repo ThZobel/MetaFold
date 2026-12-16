@@ -2272,6 +2272,129 @@ tr.mf-field-imported td {
     flex-shrink: 0;
 }
 
+.mf-footer-links-caret {
+    font-size: 0.72rem;
+    opacity: 0.75;
+    margin-left: 1px;
+}
+
+/* Upward Links Popover above Footer 'Links' Button */
+.mf-project-links-popover {
+    position: fixed;
+    z-index: 2200;
+    min-width: 260px;
+    max-width: 340px;
+    padding: 8px;
+    border-radius: 10px;
+    background: #1e1e2e;
+    border: 1px solid rgba(167, 139, 250, 0.35);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.mf-project-links-header {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #9ca3af;
+    padding: 2px 6px 4px;
+}
+
+.mf-project-links-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.mf-project-links-item {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 8px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #e5e7eb;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.mf-project-links-item:hover {
+    background: rgba(124, 58, 237, 0.18);
+    border-color: rgba(167, 139, 250, 0.35);
+}
+
+.mf-project-links-icon {
+    color: #c4b5fd;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.mf-project-links-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.mf-project-links-label {
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: #f3f4f6;
+    line-height: 1.2;
+}
+
+.mf-project-links-sub {
+    font-size: 0.71rem;
+    color: #9ca3af;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mf-project-links-copy {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #9ca3af;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.mf-project-links-copy:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #f3f4f6;
+}
+
+.mf-project-links-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.1);
+    margin: 4px 2px;
+}
+
+.mf-project-links-empty {
+    font-size: 0.76rem;
+    color: #9ca3af;
+    font-style: italic;
+    padding: 4px 8px 6px;
+}
+
 .mf-history-item:focus-visible {
     outline: 2px solid #a855f7;
     outline-offset: 1px;
@@ -2454,4 +2577,219 @@ tr.mf-field-imported td {
 .mf-sidebar-seg-btn:focus-visible {
     outline: 2px solid #a855f7;
     outline-offset: 1px;
+}
+
+/* =========================================================================
+   SHARED / NETWORK USER INDEX SYNC (SETTINGS + DISCOVER + HISTORY)
+   ========================================================================= */
+
+.mf-user-index-config-row {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mf-user-index-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.mf-user-index-input-row .mf-repo-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.mf-user-index-preview {
+    margin-top: 6px;
+    font-size: 0.76rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #9ca3af;
+    word-break: break-all;
+}
+
+/* Discover header sync indicator: unobtrusive info icon when synced, subtle info pill when offline */
+.mf-index-sync-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    line-height: 1.2;
+    vertical-align: middle;
+}
+
+.mf-index-sync-indicator.is-synced {
+    color: #9ca3af;
+    padding: 2px 3px;
+    border-radius: 50%;
+    cursor: default;
+    opacity: 0.78;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.mf-index-sync-indicator.is-synced:hover {
+    opacity: 1;
+    color: #c4b5fd;
+}
+
+.mf-index-sync-indicator.is-offline {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(250, 204, 21, 0.14);
+    border: 1px solid rgba(250, 204, 21, 0.42);
+    color: #fef08a;
+    font-weight: 500;
+}
+
+.mf-index-sync-indicator.is-offline svg {
+    color: #facc15;
+}
+
+.mf-index-sync-retry {
+    margin-left: 2px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(250, 204, 21, 0.48);
+    background: rgba(250, 204, 21, 0.16);
+    color: #fef9c3;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.mf-index-sync-retry:hover {
+    background: rgba(250, 204, 21, 0.3);
+    border-color: rgba(253, 224, 71, 0.75);
+}
+
+/* Left-sidebar History toolbar info icon (same 28x28 size as refresh button, yellow 'i') */
+.mf-history-sync-icon {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #fde047;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    opacity: 0.88;
+    transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.mf-history-sync-icon:hover {
+    opacity: 1;
+    background: rgba(250, 204, 21, 0.16);
+    border-color: rgba(250, 204, 21, 0.48);
+    color: #fef08a;
+}
+
+.mf-history-sync-icon.is-offline {
+    color: #facc15;
+    background: rgba(250, 204, 21, 0.16);
+    border-color: rgba(250, 204, 21, 0.52);
+    opacity: 1;
+}
+
+.mf-history-sync-icon.is-offline:hover {
+    background: rgba(250, 204, 21, 0.28);
+    border-color: rgba(253, 224, 71, 0.75);
+    color: #fef08a;
+}
+
+/* Smart Folder Discovery box in Settings -> General */
+.mf-user-index-discovery {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(124, 58, 237, 0.09);
+    border: 1px solid rgba(167, 139, 250, 0.35);
+}
+
+.mf-user-index-disc-header {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #ddd6fe;
+    margin-bottom: 8px;
+}
+
+.mf-user-index-disc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mf-user-index-disc-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.38);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.mf-user-index-disc-item.is-connected {
+    border-color: rgba(167, 139, 250, 0.5);
+}
+
+.mf-user-index-disc-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.mf-user-index-disc-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.84rem;
+    color: #f3f4f6;
+}
+
+.mf-user-index-disc-file {
+    font-size: 0.74rem;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #c4b5fd;
+}
+
+.mf-user-index-disc-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.2);
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    color: #6ee7b7;
+}
+
+.mf-user-index-disc-meta {
+    font-size: 0.75rem;
+    color: #9ca3af;
+}
+
+.mf-user-index-disc-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.mf-user-index-disc-footer {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }

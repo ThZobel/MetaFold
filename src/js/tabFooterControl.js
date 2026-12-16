@@ -30,6 +30,7 @@
         const loadedProjectReuseBtn = document.getElementById('loadedProjectReuseBtn');
         const loadedProjectExtendBtn = document.getElementById('loadedProjectExtendBtn');
         const loadedProjectDiscoverBtn = document.getElementById('loadedProjectDiscoverBtn');
+        const loadedProjectLinksBtn = document.getElementById('loadedProjectLinksBtn');
 
         if (!footerActionsContainer) {
             console.warn('⚠️ Footer actions container not found');
@@ -86,6 +87,10 @@
             if (loadedProjectReuseBtn) loadedProjectReuseBtn.style.display = isLoadedProject ? 'inline-flex' : 'none';
             if (loadedProjectExtendBtn) loadedProjectExtendBtn.style.display = isLoadedProject ? 'inline-flex' : 'none';
             if (loadedProjectDiscoverBtn) loadedProjectDiscoverBtn.style.display = isLoadedProject ? 'inline-flex' : 'none';
+            if (loadedProjectLinksBtn) loadedProjectLinksBtn.style.display = isLoadedProject ? 'inline-flex' : 'none';
+            if (!isLoadedProject && window.projectResolver?.closeLoadedProjectLinksPopover) {
+                window.projectResolver.closeLoadedProjectLinksPopover();
+            }
 
             // Hide standalone Send to Integrations button
             if (sendToIntegrationsBtn) sendToIntegrationsBtn.style.display = 'none';
@@ -106,6 +111,10 @@
             if (loadedProjectReuseBtn) loadedProjectReuseBtn.style.display = 'none';
             if (loadedProjectExtendBtn) loadedProjectExtendBtn.style.display = 'none';
             if (loadedProjectDiscoverBtn) loadedProjectDiscoverBtn.style.display = 'none';
+            if (loadedProjectLinksBtn) loadedProjectLinksBtn.style.display = 'none';
+            if (window.projectResolver?.closeLoadedProjectLinksPopover) {
+                window.projectResolver.closeLoadedProjectLinksPopover();
+            }
         }
     }
 

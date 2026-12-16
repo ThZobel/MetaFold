@@ -85,6 +85,7 @@ Injected at startup by `src/js/init_components.js`:
 | `src/js/main/integrationLinks.js` | `integrationLinks` | Single source of truth for resolving and rendering the "Integration Links" block (eLabFTW, OMERO, RSpace) inside `<ProjectName>-README.html`. |
 | `src/js/main/templateFileLoader.js` | `loadTemplatesFromDirectory` | Recursively loads local and shared group template JSONs while filtering out non-template envelopes (`user_index.json`, profiles, sidecars, exports). |
 | `src/js/main/templateDefaultsFile.js` | `templateDefaultsFile` | Persists per-user template defaults (field values, paths, integrations) keyed by template UUID under `<metafoldDir>/user_defaults/<user>.json`. |
+| `src/js/main/userIndexStore.js` | `userIndexStore` | Manages local `user_index.json` + optional per-user shared/network folder sync (`<folder>/MetaFold/user_index_<user>.json`) with reachability timeout, atomic writes, UUID+path deduplication, and automatic two-way offline merge. |
 | `src/js/main/zplPrinter.js` | `zplPrinter` | Zero-dependency ZPL label printer backend supporting raw TCP (Port 9100), Windows Win32 `winspool.Drv` RAW passthrough, and macOS/Linux CUPS (`lp -o raw`). |
 | `src/js/proxyManager.js` | `OMEROProxyServer` | Local HTTP proxy server bridging Renderer requests to OMERO webclient APIs; handles CSRF tokens, session cookies, and RFC 6454 `Origin`/`Referer` header sanitization. |
 
@@ -220,12 +221,13 @@ When `projectManager.createProject()` runs:
 - **RO-Crate 1.1 Export (`roCrateManager.js` + `roCrateValidator.js`)**: Validates FAIR metadata requirements and exports a standard `ro-crate-metadata.json` (JSON-LD) alongside an HTML preview.
 
 ### 4.4 Storage Layout & User/Group Portability
-- **Persistent Data Root**: `~/MetaFold/Templates/` (and sibling `~/MetaFold/user_defaults/`) stores:
+- **Persistent Data Root**: `~/MetaFold/Templates/` (and sibling folders under `~/MetaFold/`) stores:
   - `users.json` & `groups.json` (RDM profiles, preferences; **never** contains passwords)
-  - `user_index.json` (Living User Index of discovered/created projects)
+  - `user_index.json` (Living User Index of discovered/created projects; mirrors an optional shared folder `<customFolder>/MetaFold/user_index_<user>.json`)
   - `id_dictionary_<user>.json` (Autocomplete dictionary for `derived_from`)
   - `<Group>/<User>/*.json` (Template files)
   - `../user_defaults/<user>.json` (Per-UUID personal template defaults)
+  - `../user_index_config/<user>.json` (Per-user custom/shared User Index folder config)
 - **Portability (`profileManager.js`)**: Users or groups (including their templates) can be exported and imported as a self-contained `.zip` archive (via the built-in `zlib` PKZIP engine in `main.js`), folder, or single `.json` bundle.
 - **Credentials**: Passwords and API keys are encrypted locally in `%APPDATA%/MetaFold` via Electron `safeStorage` (DPAPI) + user password entropy.
 
