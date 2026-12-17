@@ -426,74 +426,11 @@ class OMEROProxyServer {
                 clientIp = 'localhost';
             }
 
-<<<<<<< Updated upstream
             const userAgent = req.headers['user-agent'] || 'unknown';
 
             // Try to use CSRF token for stable client ID (from cookie or header)
             const cookies = req.headers.cookie || '';
             if (cookies.includes('csrftoken=')) {
-=======
-    /**
-     * Generate unique client ID
-     * FIXED: Use a stable identifier instead of IP/User-Agent.
-     * In a local Electron app, there is only one user. Changing networks
-     * caused the IP to change, which lost the session mapping and triggered CSRF errors.
-     */
-    getClientId(req) {
-        return 'local_electron_user';
-    }
-
-    /**
-     * Set CORS headers
-     */
-    setCorsHeaders(req, res) {
-        const origin = req.headers.origin || 'http://localhost:3000';
-        res.setHeader('Access-Control-Allow-Origin', origin);
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRFToken, Referer, Accept, Cookie, Origin');
-        res.setHeader('Access-Control-Allow-Credentials', 'true');
-        res.setHeader('Access-Control-Expose-Headers', 'Set-Cookie, Content-Type, Content-Length');
-    }
-
-    /**
-     * Serve proxy status endpoint
-     */
-    serveProxyStatus(req, res) {
-        const status = {
-            proxy_running: true,
-            omero_server: this.omeroServerUrl,
-            active_sessions: this.clientSessions.size,
-            port: this.port,
-            csrf_fixes_applied: [
-                'Referer header automatically set',
-                'Origin header set to OMERO server', 
-                'CSRF tokens preserved in cookies',
-                'Cookie domain restrictions handled',
-                'Cross-origin credentials enabled'
-            ]
-        };
-        
-        res.writeHead(200, {'Content-Type': 'application/json'});
-        res.end(JSON.stringify(status, null, 2));
-    }
-
-    /**
-     * Serve CSRF debug endpoint
-     */
-    serveCsrfDebug(req, res) {
-        const debugInfo = {
-            timestamp: new Date().toISOString(),
-            active_sessions: this.clientSessions.size,
-            session_details: {}
-        };
-        
-        // Add session details (without exposing full tokens for security)
-        this.clientSessions.forEach((cookies, clientId) => {
-            const hasCSRF = cookies.includes('csrftoken=');
-            let csrfPreview = null;
-            
-            if (hasCSRF) {
->>>>>>> Stashed changes
                 const csrfMatch = cookies.match(/csrftoken=([^;]+)/);
                 if (csrfMatch) {
                     return `${clientIp}_${csrfMatch[1].substring(0, 8)}`;
