@@ -14,7 +14,7 @@ Create structured project folders from customizable templates that automatically
 
 ## Contents
 
-- [How It Works (4 Simple Steps)](#how-it-works-4-simple-steps)
+- [How It Works (5 Simple Steps)](#how-it-works-5-simple-steps)
 - [Why MetaFold?](#why-metafold)
 - [Connected Lab Tools & Mobile Companion](#connected-lab-tools--mobile-companion)
 - [Features](#features)
@@ -25,12 +25,15 @@ Create structured project folders from customizable templates that automatically
 
 ---
 
-## How It Works (4 Simple Steps)
+## How It Works (5 Simple Steps)
 
 1. **Choose a Template** — Pick a project or experiment template tailored to your lab workflow (or start from your project history).
-2. **Enter Experimental Details** — Fill in key context (sample, conditions, microscope, protocol) in a clean form.
-3. **Select Integrations** — Optionally choose where to send your metadata (e.g., OMERO, eLabFTW, RSpace, n8n).
-4. **Create Smart Folder** — MetaFold generates your structured, linked, and AI-ready folder instantly.
+2. **Set Path & Project Name** — Choose where to save your folder and give your experiment a clear name.
+3. **Update Experimental Details** — Templates come pre-filled with your defaults; simply add or adjust what changed in this experiment (sample, conditions, notes).
+4. **Select Integrations** — Optionally choose where to send your metadata (e.g., OMERO, eLabFTW, RSpace, n8n).
+5. **Create Smart Folder** — MetaFold generates your structured, linked, and AI-ready folder instantly.
+
+![MetaFold workflow in 5 simple steps](assets/screenshots/how-it-works-5-steps.png)
 
 ---
 
