@@ -2,26 +2,35 @@
 
 <h1>MetaFold<br/><sub>Capture. Find. Connect.</sub></h1>
 
-**Capture what matters. MetaFold connects the rest.**
+**MetaFold turns messy experiment folders into smart, AI-ready research data — in seconds.**  
+Create structured project folders from customizable templates that automatically capture your experimental details (metadata) and link related experiments together. MetaFold also connects seamlessly with tools you already use in the lab, such as OMERO and eLabFTW, so your data stays organized, searchable, and ready for analysis without extra paperwork.
 
-[Download Release](https://github.com/ThZobel/MetaFold/releases) · [Installation Guide](INSTALL.md) · [Documentation](https://metafold-docs.readthedocs.io/en/latest/) · [Example Templates](https://github.com/ThZobel/MetaFold/tree/main/templates)
+[Download Release](https://github.com/ThZobel/MetaFold/releases) · [Installation Guide](INSTALL.md) · [Documentation](https://metafold-docs.readthedocs.io/en/latest/) · [Example Templates](https://github.com/ThZobel/MetaFold/tree/main/templates) · [Mobile WebApp](https://github.com/ThZobel/MetaFold_WebApp)
 
-
-> [!NOTE]
-> **Built with AI — driven by scientific workflows.**  
-> MetaFold is 100% AI “vibe-coded”: its code is generated through iterative prompting and AI-assisted development, guided by human-defined requirements and practical research needs.
+> [!TIP]
+> **🎬 Quick Demo Video** *(coming soon — drag & drop a short `.mp4` / `.mov` directly into the GitHub editor here)*
 
 ---
 
 ## Contents
 
+- [How It Works (4 Simple Steps)](#how-it-works-4-simple-steps)
 - [Why MetaFold?](#why-metafold)
-- [How It Works](#how-it-works)
-- [Screenshots](#screenshots)
+- [Connected Lab Tools & Mobile Companion](#connected-lab-tools--mobile-companion)
 - [Features](#features)
+- [Screenshots](#screenshots)
 - [Quick Start](#quick-start)
 - [Documentation & Community](#documentation--community)
 - [Acknowledgements & License](#acknowledgements--license)
+
+---
+
+## How It Works (4 Simple Steps)
+
+1. **Choose a Template** — Pick a project or experiment template tailored to your lab workflow (or start from your project history).
+2. **Enter Experimental Details** — Fill in key context (sample, conditions, microscope, protocol) in a clean form.
+3. **Select Integrations** — Optionally choose where to send your metadata (e.g., OMERO, eLabFTW, RSpace, n8n).
+4. **Create Smart Folder** — MetaFold generates your structured, linked, and AI-ready folder instantly.
 
 ---
 
@@ -39,7 +48,7 @@ MetaFold does not replace your ELN, LIMS, or image repository — it connects th
 
 ---
 
-## How It Works
+## Connected Lab Tools & Mobile Companion
 
 ```mermaid
 flowchart TB
@@ -58,13 +67,29 @@ flowchart TB
     style F fill:#1e293b,color:#f8fafc,stroke:#475569
 ```
 
-*MetaFold creates local projects and connected records with matching metadata and automatically links records across supported systems. Later changes are not automatically synchronized.*
-1. **Capture** your experiment using a reusable metadata template.
-2. **Create** your local project and records in connected systems with the same metadata at creation time.
-3. **Connect** those records through links and preserve their relationships.
-4. **Find and reuse** your work through faceted search, lineage views, and structured exports.
+- **OMERO** — Create datasets/projects, push structured metadata as namespaces, and link imaging data directly to your local folder.
+- **eLabFTW & RSpace** — Create or link electronic lab notebook entries alongside your project folder with matching metadata.
+- **n8n & AI-Ready JSON / RO-Crate** — Trigger lab automations via webhooks and store machine-readable metadata (`JSON` / `RO-Crate`) that Python scripts, Fiji macros, and AI tools can read out of the box.
+- **📱 Mobile Companion — [MetaFold WebApp](https://github.com/ThZobel/MetaFold_WebApp)** — Need to capture metadata or scan sample codes directly at the bench or microscope? Use the companion mobile web app on your phone or tablet.
 
 *Existing systems stay in charge of their specialized tasks. Metadata is populated when records are created; subsequent changes are not continuously synchronized between systems.*
+
+---
+
+## Features
+
+- 📋 **Templates** — Lightweight, customizable JSON metadata forms with a reusable field library and personal defaults.
+- ⚡ **Fast Project Creation** — Generate standardized folder structures and metadata files in seconds.
+- ♻️ **Reuse & Project History** — Reopen recent projects from the sidebar history to reuse their metadata for new experiments, map matching fields into another template, or save any existing project as a new template in one click.
+- 📷 **QR / Barcode Scanner & Labels** — Scan QR codes, DataMatrix, and 1D lab barcodes (Code128, Code39, EAN) via webcam to open projects, link samples, or fill metadata fields — plus direct ZPL label printer support.
+- 📱 **Mobile Companion ([MetaFold WebApp](https://github.com/ThZobel/MetaFold_WebApp))** — Capture experiment metadata and scan QR/barcodes directly at the lab bench on mobile devices.
+- 👥 **Group Management** — Multi-user & group-based access with RDM/ISA provenance.
+- 🔍 **Find (Faceted Search)** — Recursively scan project folders and filter experiments dynamically by any metadata field.
+- 🧬 **Visualize (Mermaid Lineage & Knowledge Graph)** — Explore project dependencies, `derived from` relationships, and interactive knowledge graphs.
+- 🔗 **Connect & Link (elabFTW, OMERO, RSpace)** — Populate local metadata and connected records with the same metadata when creating them, automatically link records across supported systems, and open linked records directly from search results. Later changes are not automatically synchronized.
+- ⚙️ **Workflow Automation (n8n)** — Trigger connected workflows via webhooks.
+- 🖼️ **File Sidecars (BioFormats/bftools)** — Extract imaging metadata into OME-XML sidecar files.
+- 📦 **Export** — Export structured metadata as JSON, export lineage dashboards, and package metadata as RO-Crate for reuse and downstream processing.
 
 ---
 
@@ -108,24 +133,11 @@ View project dependencies and follow relationships between source and derived da
 <details open>
 <summary><strong>Local readme.html</strong></summary>
 
-Open local saved readme.html to inspect metadata and directly open your project in your integrations like elbFTW & OMERO.
-![Project lineage visualization](assets/screenshots/readme.png)
+Open the locally saved `readme.html` to inspect metadata and directly open your project in your integrations like eLabFTW & OMERO.
+
+![Local readme.html preview](assets/screenshots/readme.png)
 
 </details>
-
----
-
-## Features
-
-- 📋 **Templates** — Lightweight, customizable JSON metadata forms.
-- ⚡ **Fast Project Creation** — Generate standardized folder structures and metadata files in seconds.
-- 👥 **Group Management** — Multi-user & group-based access.
-- 🔍 **Find (Faceted Search)** — Recursively scan project folders and filter experiments dynamically by any metadata field.
-- 🧬 **Visualize (Mermaid Lineage)** — Explore project dependencies, `derived from` relationships, and interactive knowledge graphs.
-- 🔗 **Connect & Link (elabFTW, OMERO, RSpace)** — Populate local metadata and connected records with the same metadata when creating them, automatically link records across supported systems, and open linked records directly from search results. Later changes are not automatically synchronized.
-- ⚙️ **Workflow Automation (n8n)** — Trigger connected workflows via webhooks.
-- 🖼️ **File Sidecars (BioFormats/bftools)** — Extract imaging metadata into OME-XML sidecar files.
-- 📦 **Export** — Export structured metadata as JSON, export lineage information, and package metadata as RO-Crate for reuse and downstream processing.
 
 ---
 
@@ -133,21 +145,27 @@ Open local saved readme.html to inspect metadata and directly open your project 
 
 1. Download the latest installer for **Windows**, **macOS** (`arm64` Apple Silicon / `x64` Intel, macOS 13+), or **Linux** from the [Releases page](https://github.com/ThZobel/MetaFold/releases).
 2. Check the **[Installation & Setup Guide](INSTALL.md)** for platform instructions (including the [macOS Gatekeeper first-launch note](INSTALL.md#macos-first-launch-gatekeeper)), building from source, and importing [example templates](https://github.com/ThZobel/MetaFold/tree/main/templates).
+3. Want mobile bench-side capture? Check out the **[MetaFold WebApp](https://github.com/ThZobel/MetaFold_WebApp)**.
 
 ---
 
 ## Documentation & Community
 
 <!--
-- 📚 **[Full Documentation](https://metafold-docs.readthedocs.io/en/latest/)** 
+- 📚 **[Full Documentation](https://metafold-docs.readthedocs.io/en/latest/)**
 — Setup guides, template tutorials, and integration references
 -->
 - 🐛 **[Issues](https://github.com/ThZobel/MetaFold/issues)** & 💬 **[Discussions](https://github.com/ThZobel/MetaFold/discussions)** — Feedback, bug reports, and community exchange
+- 📱 **[MetaFold WebApp](https://github.com/ThZobel/MetaFold_WebApp)** — Companion mobile app for bench-side metadata capture & QR scanning
 
 ---
 
 ## Acknowledgements & License
 
+> [!NOTE]
+> **Built with AI — driven by scientific workflows.**  
+> MetaFold is 100% AI “vibe-coded”: its code is generated through iterative prompting and AI-assisted development, guided by human-defined requirements and practical research needs.
+
 - **Inspiration:** Inspired by the [RDM-Desktop Tool](https://github.com/tomio13/RDM-Desktop) by T. Haraszti ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
-- **Development:** Built with the assistance of AI using different modals.
+- **Development:** Built with the assistance of AI using different models.
 - **License:** See [LICENSE](LICENSE).
